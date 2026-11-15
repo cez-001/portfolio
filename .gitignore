@@ -1,0 +1,29 @@
+# Local tooling
+.claude/
+.DS_Store
+
+# High-res originals: the site loads the web-sized copies in assets/img/web/.
+# They stay in Dropbox but are not uploaded to GitHub (keeps the site light).
+assets/img/beepro.jpg
+assets/img/biofilms-on.png
+assets/img/biomimic.jpg
+assets/img/cardiosensing.jpg
+assets/img/casa-ep.jpg
+assets/img/cec-logo.png
+assets/img/comix.jpg
+assets/img/ds-logo.jpg
+assets/img/ez-wide.jpg
+assets/img/ez1.jpg
+assets/img/ez2.JPG
+assets/img/ez3.jpg
+assets/img/ez4.jpg
+assets/img/homem-oriente.jpg
+assets/img/inovpastel-logo-png.png
+assets/img/logo-bioprefer-sq-green-small.jpg
+assets/img/reactors.jpg
+assets/img/reflexo.jpg
+
+# No longer used on the site
+assets/img/figura-tecnologias-sem-letras-leg.jpg
+assets/img/flyer-essential.jpg
+assets/img/reflexo-cover.jpg
