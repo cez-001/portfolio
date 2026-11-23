@@ -30,11 +30,9 @@
         <a href="#contact" data-i18n="nav.contact">contact</a>
       </nav>
       <div class="top-right">
-        <button class="lang" type="button" data-i18n-attr="aria-label:lang.switch" aria-label="Mudar para português">
-          <span data-l="en">EN</span><i aria-hidden="true">/</i><span data-l="pt">PT</span>
+        <button class="lang" type="button" role="switch" aria-checked="false" aria-label="Português">
+          <span class="lang-opt" data-l="en">EN</span><span class="lang-opt" data-l="pt">PT</span><span class="lang-knob" aria-hidden="true"></span>
         </button>
-        <a class="dot" href="https://www.linkedin.com/in/carlosecosta91/" target="_blank" rel="noopener" aria-label="LinkedIn">in</a>
-        <a class="dot" href="https://instagram.com/carlos.a.costa" target="_blank" rel="noopener" aria-label="Instagram">ig</a>
         <a class="btn btn-ink" href="#contact" data-i18n="nav.hi">say hi</a>
       </div>
     </header>
@@ -60,6 +58,10 @@
           <a class="btn btn-ink" href="#work" data-i18n="hero.cta">see my work ↓</a>
           <a class="btn btn-line" href="mailto:carlosecosta@outlook.pt" data-i18n="hero.email">email me</a>
         </div>
+        <div class="hero-social reveal">
+          <a class="dot" href="https://www.linkedin.com/in/carlosecosta91/" target="_blank" rel="noopener" aria-label="LinkedIn">in</a>
+          <a class="dot" href="https://instagram.com/carlos.a.costa" target="_blank" rel="noopener" aria-label="Instagram">ig</a>
+        </div>
       </section>
 
       <!-- ABOUT -->
@@ -71,7 +73,7 @@
         <div class="about-text reveal">
           <h2 class="section-title" data-i18n="about.title">About me</h2>
           <p class="subtitle" data-i18n="about.sub">PhD in Chemical &amp; Biological Engineering</p>
-          <p data-i18n="about.body">I lead the Science Communication Office at <strong>LABBELS Associate Laboratory</strong>, University of Minho, in Braga (PT), turning research into films, illustrations, podcasts and events. Outside the lab I write songs, score short films and design sound.</p>
+          <p data-i18n="about.body">I lead the Science Communication Office at <strong>LABBELS Associate Laboratory</strong>, University of Minho, in Braga (PT), where I turn the research done there into films, illustrations and podcasts. Outside the lab I write songs, score short films and design sound.</p>
           <p class="hand quote" data-i18n="about.quote">foremost, I’m good at making things happen.</p>
           <ul class="chips">
             <li><a class="c-sky" href="#video" data-tab="video" data-i18n="chip.video">film &amp; editing</a></li>

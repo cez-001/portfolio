@@ -59,6 +59,9 @@
       });
     });
     document.querySelectorAll(".lang [data-l]").forEach(s => s.classList.toggle("on", s.dataset.l === lang));
+    const sw = document.querySelector(".lang");
+    sw.setAttribute("aria-checked", lang === "pt");
+    sw.dataset.lang = lang;
   }
 
   /* ---------- helpers ---------- */
@@ -522,7 +525,7 @@
       timbreEl.textContent = tx(timbre());
       notes.querySelector(".lab-msg")?.remove();
       const msg = msgState === "half" ? t("lab.half")
-        : msgState === "done" ? `${t("lab.done1")}<br>${t("lab.done2")}<br><a href="mailto:carlosecosta@outlook.pt?subject=Let%E2%80%99s%20grow%20something">${t("lab.done3")}</a>`
+        : msgState === "done" ? `<span class="lab-done">${t("lab.done1")}</span><span class="lab-clean">${t("lab.done2")}<br><a href="mailto:carlosecosta@outlook.pt?subject=Let%E2%80%99s%20grow%20something">${t("lab.done3")}</a></span>`
         : null;
       if (msg) notes.querySelector(".lab-line").insertAdjacentHTML("afterend", `<p class="lab-msg">${msg}</p>`);
     }

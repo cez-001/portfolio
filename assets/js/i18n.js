@@ -17,7 +17,6 @@ window.I18N = {
     "nav.work": "portfólio",
     "nav.contact": "contacto",
     "nav.hi": "diz olá",
-    "lang.switch": "Switch to English",
 
     "hero.hello": "o meu nome é",
     "hero.tag.sci": "comunicador de ciência",
@@ -31,7 +30,7 @@ window.I18N = {
     "about.title": "Sobre mim",
     "about.photo": "Carlos a trabalhar no portátil num café",
     "about.sub": "Doutorado em Engenharia Química e Biológica",
-    "about.body": "Coordeno o Gabinete de Comunicação de Ciência do <strong>Laboratório Associado LABBELS</strong>, na Universidade do Minho, em Braga, transformando investigação em filmes, ilustrações, podcasts e eventos. Fora do laboratório, escrevo canções, componho bandas sonoras para curtas-metragens e faço design de som.",
+    "about.body": "Coordeno o Gabinete de Comunicação de Ciência do <strong>Laboratório Associado LABBELS</strong>, na Universidade do Minho, em Braga, onde transformo a investigação que lá se faz em filmes, ilustrações e podcasts. Fora do laboratório, escrevo canções, componho bandas sonoras para curtas-metragens e faço design de som.",
     "about.quote": "acima de tudo, sou bom a fazer as coisas acontecer.",
     "chip.video": "filme e edição",
     "chip.image": "ilustração",

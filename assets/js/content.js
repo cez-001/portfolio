@@ -103,5 +103,5 @@ window.PORTFOLIO = [
 /* Photos used in the Singer-songwriter folder */
 window.SONG_PHOTOS = {
   wide: WEB + "ez-wide.jpg",                         // parallax strip at the top
-  row: [WEB + "ez3.jpg", WEB + "ez4.jpg", WEB + "ez2.jpg", WEB + "ez1.jpg"],
+  row: [WEB + "ez3.jpg", WEB + "ez4.jpg", WEB + "ez2.jpg"],
 };
