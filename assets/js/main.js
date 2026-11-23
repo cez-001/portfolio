@@ -33,7 +33,7 @@
       const saved = localStorage.getItem("cec-lang");
       if (saved === "pt" || saved === "en") return saved;
     } catch (e) {}
-    return /^pt\b/i.test(navigator.language || "") ? "pt" : "en";
+    return "en";                                             // English by default
   };
   let lang = pick();
   const t = (k, vars = {}) => {

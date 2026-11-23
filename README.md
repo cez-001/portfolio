@@ -18,8 +18,8 @@ big card at the top of its folder.
 
 ## Languages (EN / PT)
 The toggle in the top bar switches the whole site between English and
-European Portuguese. The choice is remembered, Portuguese browsers get PT by
-default, and `?lang=pt` or `?lang=en` in the URL forces one.
+European Portuguese. The site opens in English; the visitor's choice is
+remembered, and `?lang=pt` or `?lang=en` in the URL forces one.
 - English text lives where it always did (`index.html`, `content.js`).
 - Portuguese lives in `assets/js/i18n.js`: `UI` for the page text (matched by
   `data-i18n` keys in `index.html`) and `TEXT` for portfolio content, keyed by the

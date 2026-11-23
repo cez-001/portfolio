@@ -485,6 +485,13 @@ li.open .row .arr { transform: rotate(90deg); }
   .cover { width: 88px; }
   .photo-row { gap: 10px; padding: 0; }
   .photo-row figure { padding: 4px; }
+  .photo-row .tape { width: 34px; height: 10px; }
+  .photo-row .t-tl { top: 2px; left: -9px; }
+  .photo-row .t-tr { top: 2px; right: -9px; }
+  .photo-row .t-br { bottom: 2px; right: -9px; }
+  .photo-row .t-bl { bottom: 2px; left: -9px; }
+  .photo-row .t-top { top: -5px; margin-left: -17px; }
+  .photo-row .t-side { right: -12px; width: 28px; }
   .lab { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
   .dish-hint { right: -10px; top: -22px; }
   .footer { flex-direction: column; }
