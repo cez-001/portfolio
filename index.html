@@ -3,13 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Carlos E. Costa · Science communicator & artist</title>
-  <meta name="description" content="Carlos E. Costa, science communicator, sound designer, singer-songwriter and videographer. Braga, Portugal.">
+  <title data-i18n="meta.title">Carlos E. Costa · Science communicator & artist</title>
+  <meta name="description" data-i18n-attr="content:meta.desc" content="Carlos E. Costa, science communicator, sound designer, singer-songwriter and videographer. Braga, Portugal.">
   <meta property="og:title" content="Carlos E. Costa">
   <meta property="og:description" content="Science communicator, sound designer, singer-songwriter and videographer.">
-  <meta property="og:image" content="assets/img/cec-banner.jpg">
+  <meta property="og:image" content="https://www.carlosecosta.pt/assets/img/cec-banner.jpg">
+  <meta property="og:url" content="https://www.carlosecosta.pt/">
   <meta name="theme-color" content="#eef1ec">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='24' cy='24' r='17' fill='%237d9d86'/%3E%3Ccircle cx='42' cy='42' r='15' fill='none' stroke='%237d9d86' stroke-width='7'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/img/web/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/img/web/favicon-192.png">
+  <link rel="apple-touch-icon" href="assets/img/web/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cedarville+Cursive&family=Instrument+Serif:ital@0;1&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
@@ -22,21 +25,24 @@
         <img class="mark" src="assets/img/web/cec-logo.png" alt="" width="40" height="40">
       </a>
       <nav class="nav" aria-label="Main">
-        <a href="#about">about</a>
-        <a href="#work">work</a>
-        <a href="#contact">contact</a>
+        <a href="#about" data-i18n="nav.about">about</a>
+        <a href="#work" data-i18n="nav.work">work</a>
+        <a href="#contact" data-i18n="nav.contact">contact</a>
       </nav>
       <div class="top-right">
+        <button class="lang" type="button" data-i18n-attr="aria-label:lang.switch" aria-label="Mudar para português">
+          <span data-l="en">EN</span><i aria-hidden="true">/</i><span data-l="pt">PT</span>
+        </button>
         <a class="dot" href="https://www.linkedin.com/in/carlosecosta91/" target="_blank" rel="noopener" aria-label="LinkedIn">in</a>
         <a class="dot" href="https://instagram.com/carlos.a.costa" target="_blank" rel="noopener" aria-label="Instagram">ig</a>
-        <a class="btn btn-ink" href="#contact">say hi</a>
+        <a class="btn btn-ink" href="#contact" data-i18n="nav.hi">say hi</a>
       </div>
     </header>
 
     <main id="top">
       <!-- HERO -->
       <section class="hero">
-        <p class="hand hello reveal">my name is
+        <p class="hand hello reveal"><span data-i18n="hero.hello">my name is</span>
           <svg viewBox="0 0 60 8" aria-hidden="true"><path d="M2 5 C 15 1, 30 8, 58 3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
         </p>
         <div class="name-wrap reveal">
@@ -44,15 +50,15 @@
           <svg class="scribble-box" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">
             <path d="M8 10 C 120 4, 280 6, 393 9 C 396 45, 394 80, 392 112 C 270 116, 130 114, 6 111 C 4 75, 6 40, 8 10 Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
           </svg>
-          <span class="sticker tl s-sage">science communicator</span>
-          <span class="sticker tr s-sky">videographer</span>
-          <span class="sticker bl s-butter">sound designer</span>
-          <span class="sticker br s-blush">singer-songwriter</span>
+          <span class="sticker tl s-sage" data-i18n="hero.tag.sci">science communicator</span>
+          <span class="sticker tr s-sky" data-i18n="hero.tag.video">videographer</span>
+          <span class="sticker bl s-butter" data-i18n="hero.tag.sound">sound designer</span>
+          <span class="sticker br s-blush" data-i18n="hero.tag.song">singer-songwriter</span>
         </div>
-        <h2 class="tagline reveal">I turn science into things<br>you’ll want to <em>watch</em>, <em>see</em> &amp; <em>hear</em>.</h2>
+        <h2 class="tagline reveal" data-i18n="hero.tagline">I turn science into things <br>you’ll want to <em>watch</em>, <em>see</em> &amp; <em>hear</em>.</h2>
         <div class="hero-cta reveal">
-          <a class="btn btn-ink" href="#work">see my work ↓</a>
-          <a class="btn btn-line" href="mailto:carlosecosta@outlook.pt">email me</a>
+          <a class="btn btn-ink" href="#work" data-i18n="hero.cta">see my work ↓</a>
+          <a class="btn btn-line" href="mailto:carlosecosta@outlook.pt" data-i18n="hero.email">email me</a>
         </div>
       </section>
 
@@ -60,18 +66,18 @@
       <section class="about" id="about">
         <figure class="polaroid tilt-l reveal" data-speed="-0.06">
           <span class="tape t-top"></span>
-          <img src="assets/img/cec-banner.jpg" alt="Carlos working on a laptop in a café" loading="lazy">
+          <img src="assets/img/cec-banner.jpg" alt="Carlos working on a laptop in a café" data-i18n-attr="alt:about.photo" loading="lazy">
         </figure>
         <div class="about-text reveal">
-          <h2 class="section-title">About me</h2>
-          <p class="subtitle">PhD in Chemical &amp; Biological Engineering</p>
-          <p>I lead the Science Communication Office at <strong>LABBELS Associate Laboratory</strong>, University of Minho, in Braga (PT), turning research into films, illustrations, podcasts and events. Outside the lab I write songs, score short films and design sound.</p>
-          <p class="hand quote">foremost, I’m good at making things happen.</p>
+          <h2 class="section-title" data-i18n="about.title">About me</h2>
+          <p class="subtitle" data-i18n="about.sub">PhD in Chemical &amp; Biological Engineering</p>
+          <p data-i18n="about.body">I lead the Science Communication Office at <strong>LABBELS Associate Laboratory</strong>, University of Minho, in Braga (PT), turning research into films, illustrations, podcasts and events. Outside the lab I write songs, score short films and design sound.</p>
+          <p class="hand quote" data-i18n="about.quote">foremost, I’m good at making things happen.</p>
           <ul class="chips">
-            <li><a class="c-sky" href="#video" data-tab="video">film &amp; editing</a></li>
-            <li><a class="c-butter" href="#image" data-tab="image">illustration</a></li>
-            <li><a class="c-sage" href="#sound" data-tab="sound">sound design</a></li>
-            <li><a class="c-blush" href="#songs" data-tab="songs">songwriting</a></li>
+            <li><a class="c-sky" href="#video" data-tab="video" data-i18n="chip.video">film &amp; editing</a></li>
+            <li><a class="c-butter" href="#image" data-tab="image" data-i18n="chip.image">illustration</a></li>
+            <li><a class="c-sage" href="#sound" data-tab="sound" data-i18n="chip.sound">sound design</a></li>
+            <li><a class="c-blush" href="#songs" data-tab="songs" data-i18n="chip.songs">songwriting</a></li>
           </ul>
         </div>
       </section>
@@ -79,24 +85,24 @@
       <!-- WORK -->
       <section class="work" id="work" aria-labelledby="work-title">
         <div class="work-head">
-          <h2 id="work-title" class="section-title">Portfolio</h2>
-          <p class="hand margin-note">pick a folder ↓</p>
+          <h2 id="work-title" class="section-title" data-i18n="work.title">Portfolio</h2>
+          <p class="hand margin-note" data-i18n="work.pick">pick a folder ↓</p>
         </div>
         <div class="folders">
-          <div class="tabs" role="tablist" aria-label="Work categories"></div>
+          <div class="tabs" role="tablist" aria-label="Work categories" data-i18n-attr="aria-label:work.tabs"></div>
           <div class="panel" role="tabpanel" tabindex="0"></div>
         </div>
       </section>
 
       <!-- CONTACT -->
       <section class="contact" id="contact">
-        <p class="hand margin-note">say hi</p>
-        <h2 class="contact-title">Have a project, a question<br>or a <em>good story</em> to tell?</h2>
+        <p class="hand margin-note" data-i18n="contact.hi">say hi</p>
+        <h2 class="contact-title" data-i18n="contact.title">Have a project, a question<br>or a <em>good story</em> to tell?</h2>
         <div class="contact-row">
           <a class="email" href="mailto:carlosecosta@outlook.pt">carlosecosta@outlook.pt</a>
-          <button class="btn btn-line copy" type="button" data-copy="carlosecosta@outlook.pt">copy</button>
+          <button class="btn btn-line copy" type="button" data-copy="carlosecosta@outlook.pt" data-i18n="contact.copy">copy</button>
         </div>
-        <p class="mono where">Braga, Portugal · working worldwide</p>
+        <p class="mono where" data-i18n="contact.where">Braga, Portugal · working worldwide</p>
         <ul class="socials mono">
           <li><a href="https://www.linkedin.com/in/carlosecosta91/" target="_blank" rel="noopener">LinkedIn ↗</a></li>
           <li><a href="https://instagram.com/carlos.a.costa" target="_blank" rel="noopener">Instagram ↗</a></li>
@@ -104,27 +110,27 @@
       </section>
 
       <!-- EASTER EGG: petri dish -->
-      <section class="lab" aria-label="A small experiment">
+      <section class="lab" aria-label="A small experiment" data-i18n-attr="aria-label:lab.aria">
         <div class="dish-wrap">
-          <canvas class="dish" width="560" height="560" aria-label="Petri dish. Tap a cell to make it divide and play a note" role="img"></canvas>
-          <p class="hand dish-hint">psst… tap the cell</p>
+          <canvas class="dish" width="560" height="560" aria-label="Petri dish. Tap a cell to make it divide and play a note" data-i18n-attr="aria-label:lab.dish" role="img"></canvas>
+          <p class="hand dish-hint" data-i18n="lab.hint">psst… tap the cell</p>
         </div>
         <div class="lab-notes">
-          <p class="mono">experiment nº <span class="exp-n">001</span> · <span class="timbre">glass</span></p>
-          <p class="lab-line">Every cell that divides plays a note. <span class="count">1 cell</span></p>
-          <button type="button" class="mono lab-reset" hidden>start over ↺</button>
+          <p class="mono"><span data-i18n="lab.exp">experiment nº</span> <span class="exp-n">001</span> · <span class="timbre">glass</span></p>
+          <p class="lab-line"><span data-i18n="lab.line">Every cell that divides plays a note.</span> <span class="count"></span></p>
+          <button type="button" class="mono lab-reset" hidden data-i18n="lab.reset">start over ↺</button>
         </div>
       </section>
     </main>
 
     <footer class="footer mono">
       <span>© <span id="year"></span> carlos e. costa</span>
-      <a href="#top">back to top ↑</a>
+      <a href="#top" data-i18n="footer.top">back to top ↑</a>
     </footer>
   </div>
 
   <!-- VIEWER (images) -->
-  <dialog class="lightbox" id="lightbox" aria-label="Image viewer">
+  <dialog class="lightbox" id="lightbox" aria-label="Image viewer" data-i18n-attr="aria-label:lb.aria">
     <div class="lb-inner">
       <div class="lb-media"></div>
       <div class="lb-info">
@@ -136,14 +142,15 @@
       </div>
     </div>
     <div class="lb-nav mono">
-      <button type="button" class="lb-prev" aria-label="Previous">←</button>
+      <button type="button" class="lb-prev" aria-label="Previous" data-i18n-attr="aria-label:lb.prev">←</button>
       <span class="lb-count"></span>
-      <button type="button" class="lb-next" aria-label="Next">→</button>
+      <button type="button" class="lb-next" aria-label="Next" data-i18n-attr="aria-label:lb.next">→</button>
     </div>
-    <button type="button" class="lb-close mono" aria-label="Close">close ✕</button>
+    <button type="button" class="lb-close mono" aria-label="Close" data-i18n="lb.close">close ✕</button>
   </dialog>
 
   <script src="assets/js/content.js"></script>
+  <script src="assets/js/i18n.js"></script>
   <script src="assets/js/main.js"></script>
 </body>
 </html>

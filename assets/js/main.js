@@ -12,6 +12,55 @@
   let expanded = false;
   let lbList = [];
 
+  /* ================= LANGUAGE (EN / PT) ================= */
+  const I = window.I18N || { UI: {}, TEXT: {} };
+  /* English for strings that only exist in JS (static ones are read from the HTML) */
+  const EN_UI = {
+    "v.watch": "watch", "v.view": "view", "v.listen": "listen", "v.open": "open ↗",
+    "article": "read the article ↗", "more": "show {n} more ↓", "less": "show less ↑",
+    "award": "Award-winning short film", "enlarge": "Enlarge photo",
+    "onBandcamp": "{t} on Bandcamp", "cover": "{t} cover", "logoAlt": "{t} logo",
+    "photo.woods": "Carlos playing guitar in the woods", "photo.live": "Carlos performing live",
+    "contact.copied": "copied ✓", "contact.copyFail": "select & copy",
+    "lab.divisions": "divisions", "lab.half": "half a melody. keep going…",
+    "lab.done1": "experiment concluded.", "lab.done2": "ideas multiply the same way.", "lab.done3": "let’s grow one together",
+  };
+  const enCache = {};
+  const pick = () => {
+    try {
+      const q = new URLSearchParams(location.search).get("lang");
+      if (q === "pt" || q === "en") return q;
+      const saved = localStorage.getItem("cec-lang");
+      if (saved === "pt" || saved === "en") return saved;
+    } catch (e) {}
+    return /^pt\b/i.test(navigator.language || "") ? "pt" : "en";
+  };
+  let lang = pick();
+  const t = (k, vars = {}) => {
+    let s = (lang === "pt" && I.UI[k]) || EN_UI[k] || enCache[k] || k;
+    for (const v in vars) s = s.replace(`{${v}}`, vars[v]);
+    return s;
+  };
+  const tx = s => (s && lang === "pt" && I.TEXT[s]) || s;   // content text
+
+  function applyStatic() {
+    document.documentElement.lang = lang === "pt" ? "pt-PT" : "en";
+    document.querySelectorAll("[data-i18n]").forEach(el => {
+      const k = el.dataset.i18n;
+      if (!(k in enCache)) enCache[k] = el.innerHTML;
+      el.innerHTML = lang === "pt" && I.UI[k] ? I.UI[k] : enCache[k];
+    });
+    document.querySelectorAll("[data-i18n-attr]").forEach(el => {
+      el.dataset.i18nAttr.split(";").forEach(pair => {
+        const [attr, k] = pair.split(":");
+        const ck = k + "@" + attr;
+        if (!(ck in enCache)) enCache[ck] = el.getAttribute(attr) || "";
+        el.setAttribute(attr, lang === "pt" && I.UI[k] ? I.UI[k] : enCache[ck]);
+      });
+    });
+    document.querySelectorAll(".lang [data-l]").forEach(s => s.classList.toggle("on", s.dataset.l === lang));
+  }
+
   /* ---------- helpers ---------- */
   const esc = (s = "") => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const byType = t => items.filter(i => i.type === t);
@@ -40,7 +89,8 @@
   };
   const TAPES = ["t-tr", "t-tl", "t-top", "t-br", "t-side", "t-bl"];
   const tape = seed => `<span class="tape ${TAPES[Math.abs(seed) % TAPES.length]}"></span>`;
-  const verb = { youtube: "watch", image: "view", soundcloud: "listen", spotify: "listen", external: "open ↗" };
+  const VERB = { youtube: "v.watch", image: "v.view", soundcloud: "v.listen", spotify: "v.listen", external: "v.open" };
+  const verb = new Proxy({}, { get: (_, k) => (VERB[k] ? t(VERB[k]) : undefined) });
   const ytSrc = id => `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1`;
   const scSrc = m => `https://w.soundcloud.com/player/?url=${encodeURIComponent(`https://api.soundcloud.com/tracks/${m.track}?secret_token=${m.secret}`)}&color=%237d9d86&auto_play=true&hide_related=true&show_comments=false&show_user=true&show_reposts=false&visual=false`;
 
@@ -57,11 +107,14 @@
   panel.addEventListener("error", ytFallback, true);
 
   /* ================= TABS ================= */
-  tabsEl.innerHTML = cats.map((c, i) => `
+  const buildTabs = () => {
+    tabsEl.innerHTML = cats.map(c => `
     <button class="tab" role="tab" id="tab-${c.id}" data-id="${c.id}" data-color="${c.color}"
-      aria-selected="${c.id === current}" aria-controls="panel">
-      ${esc(c.label)}
+      aria-selected="${c.id === current}" tabindex="${c.id === current ? 0 : -1}" aria-controls="panel">
+      ${esc(tx(c.label))}
     </button>`).join("");
+  };
+  buildTabs();
   panel.id = "panel";
 
   tabsEl.addEventListener("click", e => {
@@ -89,20 +142,20 @@
   }
 
   /* ================= PANEL PIECES ================= */
-  const head = c => `<div class="panel-head"><h3>${esc(c.label)}</h3>${c.blurb ? `<p>${esc(c.blurb)}</p>` : ""}</div>`;
+  const head = c => `<div class="panel-head"><h3>${esc(tx(c.label))}</h3>${c.blurb ? `<p>${esc(tx(c.blurb))}</p>` : ""}</div>`;
 
   function feature(it, opts = {}) {
     const k = kindOf(it);
     return `<article class="feature">
       <div>
-        <p class="mono meta-line">${esc(opts.meta || [it.group, it.year].filter(Boolean).join(" · "))}</p>
-        <h4>${esc(it.title)}</h4>
-        ${opts.noRole ? "" : `<p>${esc(it.role)}</p>`}
-        ${it.note ? `<p class="note">${esc(it.note)}</p>` : ""}
-        ${it.link ? `<a class="mono go" href="${esc(it.link)}" target="_blank" rel="noopener">read the article ↗</a>` : ""}
+        <p class="mono meta-line">${esc(opts.meta || [tx(it.group), it.year].filter(Boolean).join(" · "))}</p>
+        <h4>${esc(tx(it.title))}</h4>
+        ${opts.noRole ? "" : `<p>${esc(tx(it.role))}</p>`}
+        ${it.note ? `<p class="note">${esc(tx(it.note))}</p>` : ""}
+        ${it.link ? `<a class="mono go" href="${esc(it.link)}" target="_blank" rel="noopener">${t("article")}</a>` : ""}
       </div>
-      <button type="button" class="shot${opts.contain ? " contain" : ""}" data-i="${idx(it)}" aria-label="${esc(verb[k] || "view")} ${esc(it.title)}">
-        ${tape(idx(it))}${img(it, it.title)}${k === "image" ? `<span class="mono play icon" aria-hidden="true">⤢</span>` : `<span class="mono play">▶ ${verb[k] || "view"}</span>`}
+      <button type="button" class="shot${opts.contain ? " contain" : ""}" data-i="${idx(it)}" aria-label="${esc(verb[k] || t("v.view"))} ${esc(tx(it.title))}">
+        ${tape(idx(it))}${img(it, tx(it.title))}${k === "image" ? `<span class="mono play icon" aria-hidden="true">⤢</span>` : `<span class="mono play">▶ ${verb[k] || t("v.view")}</span>`}
       </button>
     </article>`;
   }
@@ -113,7 +166,7 @@
     const end = k === "external" ? "↗" : "→";
     return `<li data-i="${idx(it)}"><button type="button" class="row" data-i="${idx(it)}" ${k ? "" : "disabled"} aria-expanded="false">
       <span class="th${t ? "" : " wave"}">${t || bars(n * 1.3 + idx(it))}</span>
-      <span><b>${esc(it.title)}</b><small>${esc(it.role)}${it.note ? ". " + esc(it.note) : ""}</small></span>
+      <span><b>${esc(tx(it.title))}</b><small>${esc(tx(it.role))}${it.note ? ". " + esc(tx(it.note)) : ""}</small></span>
       <span class="end mono">${it.year || ""}${k ? `<span class="arr">${end}</span>` : ""}</span>
     </button></li>`;
   }
@@ -125,7 +178,7 @@
     const shown = expanded ? rest : rest.slice(0, VIDEO_ROWS);
     return head(c) + feature(feat) +
       `<ul class="rows">${shown.map(row).join("")}</ul>` +
-      (rest.length > VIDEO_ROWS ? `<button type="button" class="mono more" data-more>${expanded ? "show less ↑" : `show ${rest.length - VIDEO_ROWS} more ↓`}</button>` : "");
+      (rest.length > VIDEO_ROWS ? `<button type="button" class="mono more" data-more>${expanded ? t("less") : t("more", { n: rest.length - VIDEO_ROWS })}</button>` : "");
   }
 
   /* ---- Sound design: highlight + sub-sections ---- */
@@ -133,8 +186,8 @@
     const feat = list.find(i => i.featured) || list[0];
     const rest = list.filter(i => i !== feat);
     const groups = [...new Set(rest.map(i => i.group))];
-    return head(c) + feature(feat, { meta: feat.note ? "Award-winning short film" : feat.group }) +
-      groups.map(g => `<p class="mono subhead">${esc(g)}</p><ul class="rows">${rest.filter(i => i.group === g).map(row).join("")}</ul>`).join("");
+    return head(c) + feature(feat, { meta: feat.note ? t("award") : tx(feat.group) }) +
+      groups.map(g => `<p class="mono subhead">${esc(tx(g))}</p><ul class="rows">${rest.filter(i => i.group === g).map(row).join("")}</ul>`).join("");
   }
 
   /* ---- Image ---- */
@@ -142,21 +195,21 @@
     const groups = [...new Set(list.map(i => i.group))];
     subgroup = subgroup || groups[0];
     const shown = list.filter(i => i.group === subgroup);
-    const tabs = `<div class="subtabs">${groups.map(g => `<button type="button" data-sub="${esc(g)}" aria-pressed="${g === subgroup}">${esc(g)} · ${list.filter(i => i.group === g).length}</button>`).join("")}</div>`;
+    const tabs = `<div class="subtabs">${groups.map(g => `<button type="button" data-sub="${esc(g)}" aria-pressed="${g === subgroup}">${esc(tx(g))} · ${list.filter(i => i.group === g).length}</button>`).join("")}</div>`;
     let body = "";
     if (subgroup === "Scientific illustration") {
       const feat = shown.find(i => i.featured) || shown[0];
       const rest = shown.filter(i => i !== feat);
       lbList = [feat, ...rest];
-      body = feature(feat, { meta: [feat.role, feat.year].filter(Boolean).join(" · "), contain: true, noRole: true }) +
+      body = feature(feat, { meta: [tx(feat.role), feat.year].filter(Boolean).join(" · "), contain: true, noRole: true }) +
         `<ul class="cards">${rest.map(it => `<li><button type="button" class="card" data-i="${idx(it)}">
-          ${img(it, it.title)}
-          <span class="mono">${esc([it.role, it.year].filter(Boolean).join(" · "))}</span>
-          <b>${esc(it.title)}</b>
+          ${img(it, tx(it.title))}
+          <span class="mono">${esc([tx(it.role), it.year].filter(Boolean).join(" · "))}</span>
+          <b>${esc(tx(it.title))}</b>
         </button></li>`).join("")}</ul>`;
     } else if (subgroup === "Photography") {
       lbList = shown;
-      body = `<div class="photos">${shown.map(it => `<button type="button" data-i="${idx(it)}" data-bare aria-label="Enlarge photo"><img src="${esc(it.media.src)}" alt="${esc(it.title)}" decoding="async"></button>`).join("")}</div>`;
+      body = `<div class="photos">${shown.map(it => `<button type="button" data-i="${idx(it)}" data-bare aria-label="${esc(t("enlarge"))}"><img src="${esc(it.media.src)}" alt="${esc(tx(it.title))}" decoding="async"></button>`).join("")}</div>`;
     } else {
       lbList = shown;
       /* frequency-map layout on an 11×10 grid (tiles 5×5, 3×3, 2×2; no gaps):
@@ -166,7 +219,7 @@
                      "4/6/6/8", "4/8/6/10", "4/10/6/12", "6/1/8/3", "6/3/8/5", "6/5/8/7"]; // level 3
       const ordered = [1, 2, 3].flatMap(l => shown.filter(i => i.level === l));
       body = `<div class="logo-wrap"><ul class="logos">${ordered.map((it, n) => `<li class="l${it.level || 3}" style="grid-area:${AREAS[n] || "auto"}">
-          <button type="button" class="logo" data-i="${idx(it)}" aria-label="${esc(it.title)}">${img(it, it.title + " logo")}</button>
+          <button type="button" class="logo" data-i="${idx(it)}" aria-label="${esc(tx(it.title))}">${img(it, t("logoAlt", { t: tx(it.title) }))}</button>
         </li>`).join("")}</ul></div>`;
     }
     return head(c) + tabs + body;
@@ -176,22 +229,22 @@
   function songsView(c, list) {
     const P = window.SONG_PHOTOS || { row: [] };
     return head(c) +
-      (P.wide ? `<div class="strip"><img src="${esc(P.wide)}" alt="Carlos playing guitar in the woods" loading="lazy"></div>` : "") +
+      (P.wide ? `<div class="strip"><img src="${esc(P.wide)}" alt="${esc(t("photo.woods"))}" loading="lazy"></div>` : "") +
       `<ul class="disc">${list.map(it => {
           const m = it.media;
           const isSpotify = m && m.kind === "spotify";
           return `<li>
-            <a class="cover" href="${esc(it.bandcamp || "#")}" target="_blank" rel="noopener" aria-label="${esc(it.title)} on Bandcamp"><img src="${esc(it.cover)}" alt="${esc(it.title)} cover" loading="lazy"></a>
+            <a class="cover" href="${esc(it.bandcamp || "#")}" target="_blank" rel="noopener" aria-label="${esc(t("onBandcamp", { t: it.title }))}"><img src="${esc(it.cover)}" alt="${esc(t("cover", { t: it.title }))}" loading="lazy"></a>
             <div>
-              <span class="mono">${esc([it.artist, it.group].filter(Boolean).join(" · "))}</span>
+              <span class="mono">${esc([it.artist, tx(it.group)].filter(Boolean).join(" · "))}</span>
               <h4>${esc(it.title)}</h4>
-              <p>${esc(it.role)}</p>
-              ${it.listen ? `<a class="mono" href="${esc(it.listen.href)}" target="_blank" rel="noopener">${esc(it.listen.label)} ↗</a>` : ""}
+              <p>${esc(tx(it.role))}</p>
+              ${it.listen ? `<a class="mono" href="${esc(it.listen.href)}" target="_blank" rel="noopener">${esc(tx(it.listen.label))} ↗</a>` : ""}
             </div>
             ${isSpotify ? `<div class="spotify-slot"><iframe src="https://open.spotify.com/embed/album/${m.album}?utm_source=generator" title="${esc(it.title)} on Spotify" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe></div>` : ""}
           </li>`;
         }).join("")}</ul>
-      <div class="photo-row">${(P.row || []).map((src, i) => `<figure>${tape(i * 2 + 1)}<img src="${esc(src)}" alt="Carlos performing live" decoding="async"></figure>`).join("")}</div>`;
+      <div class="photo-row">${(P.row || []).map((src, i) => `<figure>${tape(i * 2 + 1)}<img src="${esc(src)}" alt="${esc(t("photo.live"))}" decoding="async"></figure>`).join("")}</div>`;
   }
 
   function renderPanel() {
@@ -221,7 +274,7 @@
       if (s === except) return;
       s.classList.remove("playing");
       const it = items[+s.dataset.i];
-      s.innerHTML = `${tape(idx(it))}${img(it, it.title)}<span class="mono play">▶ ${verb[kindOf(it)]}</span>`;
+      s.innerHTML = `${tape(idx(it))}${img(it, tx(it.title))}<span class="mono play">▶ ${verb[kindOf(it)]}</span>`;
     });
   }
 
@@ -247,7 +300,7 @@
       if (el.classList.contains("playing")) return;
       closeOpenRows(); stopFeatures(el);
       el.classList.add("playing");
-      el.innerHTML = `<iframe class="embed" src="${ytSrc(m.id)}" title="${esc(it.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+      el.innerHTML = `<iframe class="embed" src="${ytSrc(m.id)}" title="${esc(tx(it.title))}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
       return;
     }
     if (el.classList.contains("row")) {
@@ -273,13 +326,13 @@
   function show(i) {
     cur = (i + lbList.length) % lbList.length;
     const it = lbList[cur];
-    $(".lb-media").innerHTML = `<img src="${esc(it.media.src)}" alt="${esc(it.title)}">`;
-    $(".lb-group").textContent = bare ? "" : [it.role, it.year].filter(Boolean).join(" · ");
-    $(".lb-title").textContent = bare ? "" : it.title;
+    $(".lb-media").innerHTML = `<img src="${esc(it.media.src)}" alt="${esc(tx(it.title))}">`;
+    $(".lb-group").textContent = bare ? "" : [tx(it.role), it.year].filter(Boolean).join(" · ");
+    $(".lb-title").textContent = bare ? "" : tx(it.title);
     $(".lb-role").textContent = "";
-    $(".lb-note").textContent = bare ? "" : it.note || "";
+    $(".lb-note").textContent = bare ? "" : tx(it.note) || "";
     const link = $(".lb-link");
-    link.textContent = !bare && it.link ? "read the article ↗" : "";
+    link.textContent = !bare && it.link ? t("article") : "";
     if (it.link) link.href = it.link; else link.removeAttribute("href");
     $(".lb-count").textContent = `${String(cur + 1).padStart(2, "0")} / ${String(lbList.length).padStart(2, "0")}`;
   }
@@ -299,13 +352,13 @@
     if (e.key === "ArrowRight") show(cur + 1);
     if (e.key === "ArrowLeft") show(cur - 1);
   });
-  let tx = null;
-  lb.addEventListener("touchstart", e => { tx = e.touches[0].clientX; }, { passive: true });
+  let touchX = null;
+  lb.addEventListener("touchstart", e => { touchX = e.touches[0].clientX; }, { passive: true });
   lb.addEventListener("touchend", e => {
-    if (tx == null) return;
-    const dx = e.changedTouches[0].clientX - tx;
+    if (touchX == null) return;
+    const dx = e.changedTouches[0].clientX - touchX;
     if (Math.abs(dx) > 60) show(cur + (dx < 0 ? 1 : -1));
-    tx = null;
+    touchX = null;
   });
 
   /* ================= PARALLAX ================= */
@@ -331,6 +384,19 @@
   addEventListener("resize", tick);
 
   /* ================= INIT ================= */
+  applyStatic();
+  let eggRefresh = () => {};
+  function setLang(l) {
+    if (l === lang) return;
+    lang = l;
+    try { localStorage.setItem("cec-lang", lang); } catch (e) {}
+    applyStatic();
+    buildTabs();
+    renderPanel();
+    if (lb.open) show(cur);
+    eggRefresh();
+  }
+  document.querySelector(".lang").addEventListener("click", () => setLang(lang === "pt" ? "en" : "pt"));
   const fromHash = location.hash.slice(1);
   select(cats.some(c => c.id === fromHash) ? fromHash : current, false);
   if (cats.some(c => c.id === fromHash)) document.getElementById("work").scrollIntoView();
@@ -358,9 +424,9 @@
   /* copy email */
   document.querySelector(".copy").addEventListener("click", async e => {
     const b = e.currentTarget;
-    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "copied ✓"; }
-    catch { b.textContent = "select & copy"; }
-    setTimeout(() => (b.textContent = "copy"), 1800);
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = t("contact.copied"); }
+    catch { b.textContent = t("contact.copyFail"); }
+    setTimeout(() => (b.textContent = t("contact.copy")), 1800);
   });
 
   document.getElementById("year").textContent = new Date().getFullYear();
@@ -379,7 +445,7 @@
     const expEl = document.querySelector(".exp-n");
     const timbreEl = document.querySelector(".timbre");
     const fills = ["#c3d8c6", "#c4d9ee", "#efdf9f", "#efc6bb"];
-    let cells, audio, divisions, done, exp = 1;
+    let cells, audio, divisions, done, msgState = null, exp = 1;
     try { exp = Math.max(1, +localStorage.getItem("cec-experiment") || 1); } catch (e) {}
 
     /* ---- sound: one timbre per experiment ---- */
@@ -444,12 +510,23 @@
     function init() {
       cells = [{ x: C, y: C, r: 70, vx: 0, vy: 0, t: Math.random() * 6, f: 0, born: 0 }];
       divisions = 0; done = false;
-      countEl.textContent = `0 / ${TAPS} divisions`;
-      notes.querySelector(".lab-msg")?.remove();
+      msgState = null;
       reset.hidden = true;
-      expEl.textContent = String(exp).padStart(3, "0");
-      timbreEl.textContent = timbre();
+      labels();
     }
+
+    /* everything in the notes that depends on language */
+    function labels() {
+      countEl.textContent = `${divisions} / ${TAPS} ${t("lab.divisions")}`;
+      expEl.textContent = String(exp).padStart(3, "0");
+      timbreEl.textContent = tx(timbre());
+      notes.querySelector(".lab-msg")?.remove();
+      const msg = msgState === "half" ? t("lab.half")
+        : msgState === "done" ? `${t("lab.done1")}<br>${t("lab.done2")}<br><a href="mailto:carlosecosta@outlook.pt?subject=Let%E2%80%99s%20grow%20something">${t("lab.done3")}</a>`
+        : null;
+      if (msg) notes.querySelector(".lab-line").insertAdjacentHTML("afterend", `<p class="lab-msg">${msg}</p>`);
+    }
+    eggRefresh = labels;
 
     function divide(px, py) {
       if (done) return;
@@ -461,19 +538,14 @@
       best.r = r; best.vx += Math.cos(a) * kick; best.vy += Math.sin(a) * kick; best.born = now;
       divisions++;
       hint && hint.classList.add("gone");
-      countEl.textContent = `${divisions} / ${TAPS} divisions`;
-      let msg = null;
-      if (divisions === 8) msg = "half a melody. keep going…";
+      if (divisions === 8) msgState = "half";
       if (divisions >= TAPS) {
         done = true; playFinale();
         cells.forEach(c => (c.born = now + Math.random() * 300));
-        msg = `experiment concluded.<br>ideas multiply the same way.<br><a href="mailto:carlosecosta@outlook.pt?subject=Let%E2%80%99s%20grow%20something">let’s grow one together</a>`;
+        msgState = "done";
         reset.hidden = false;
       } else playStep(divisions - 1);
-      if (msg) {
-        notes.querySelector(".lab-msg")?.remove();
-        notes.querySelector(".lab-line").insertAdjacentHTML("afterend", `<p class="lab-msg">${msg}</p>`);
-      }
+      labels();
     }
 
     function step() {

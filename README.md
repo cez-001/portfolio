@@ -16,6 +16,16 @@ Add an object to `assets/js/content.js`. Supported media: `youtube`, `image`,
 `CATEGORIES` at the top of the same file). Set `featured: true` to make it the
 big card at the top of its folder.
 
+## Languages (EN / PT)
+The toggle in the top bar switches the whole site between English and
+European Portuguese. The choice is remembered, Portuguese browsers get PT by
+default, and `?lang=pt` or `?lang=en` in the URL forces one.
+- English text lives where it always did (`index.html`, `content.js`).
+- Portuguese lives in `assets/js/i18n.js`: `UI` for the page text (matched by
+  `data-i18n` keys in `index.html`) and `TEXT` for portfolio content, keyed by the
+  exact English text. Anything missing from `TEXT` simply shows in English, so
+  when you add or rename work in `content.js`, add its PT line there too.
+
 ## Images
 Originals live in `assets/img/`; web-sized copies of the large new files
 (logos, album covers, Ezequiel photos) are in `assets/img/web/` and are what the

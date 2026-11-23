@@ -87,6 +87,16 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .nav a.active { background: var(--butter); }
 .top-right { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
 .top-right .btn { margin-left: 4px; }
+.lang {
+  display: inline-flex; align-items: center; gap: 5px; margin-right: 6px;
+  font-family: var(--mono); font-size: 11px; letter-spacing: .08em;
+  padding: 7px 9px; border-radius: 3px; color: var(--muted);
+  transition: background .25s var(--ease);
+}
+.lang:hover { background: var(--sage); }
+.lang i { font-style: normal; opacity: .45; }
+.lang span { transition: color .25s; }
+.lang span.on { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--brand); }
 .dot {
   width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
   font: 500 10px var(--mono); border: 1px solid var(--line); color: var(--ink-2);
@@ -443,6 +453,7 @@ li.open .row .arr { transform: rotate(90deg); }
   .topbar { grid-template-columns: auto 1fr; }
   .nav, .dot { display: none; }
   .name-wrap { margin: 34px 0 60px; }
+  .tagline br { display: none; }
   .sticker { font-size: 12px; padding: 5px 8px 4px; }
   .sticker.tl { left: -10px; top: -22px; }
   .sticker.tr { right: -10px; top: -18px; }
