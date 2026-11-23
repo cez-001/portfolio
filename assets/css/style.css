@@ -155,15 +155,19 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 }
 .scribble-box { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--coral); pointer-events: none; }
 .sticker {
+  /* anchored to the box corners; size follows the viewport so the overlap
+     with the frame stays the same at every width */
+  --ox: 42%; --oy: 52%;
   position: absolute; white-space: nowrap; z-index: 1;
-  font-family: var(--hand); font-weight: 400; font-size: 15px; line-height: 1;
-  padding: 7px 11px 5px; border-radius: 3px;
+  font-family: var(--hand); font-weight: 400; line-height: 1;
+  font-size: clamp(11px, .55rem + .55vw, 15px);
+  padding: .5em .75em .38em; border-radius: 3px;
   box-shadow: 0 1px 2px rgba(0,0,0,.06);
 }
-.sticker.tl { left: -54px; top: -16px; rotate: -5deg; }
-.sticker.tr { right: -50px; top: -14px; rotate: 4deg; }
-.sticker.bl { left: -42px; bottom: -14px; rotate: 3deg; }
-.sticker.br { right: -46px; bottom: -16px; rotate: -4deg; }
+.sticker.tl { left: 0; top: 0;     translate: calc(var(--ox) * -1) calc(var(--oy) * -1); rotate: -5deg; }
+.sticker.tr { right: 0; top: 0;    translate: var(--ox) calc(var(--oy) * -1);           rotate: 4deg; }
+.sticker.bl { left: 0; bottom: 0;  translate: calc(var(--ox) * -1) var(--oy);           rotate: 3deg; }
+.sticker.br { right: 0; bottom: 0; translate: var(--ox) var(--oy);                      rotate: -4deg; }
 .s-sage  { background: var(--sage);   color: var(--sage-ink); }
 .s-blush { background: var(--blush);  color: var(--blush-ink); }
 .s-butter{ background: var(--butter); color: var(--butter-ink); }
@@ -371,12 +375,14 @@ li.open .row .arr { transform: rotate(90deg); }
 .cover:hover img { transform: scale(1.04); }
 .spotify-slot { grid-column: 1 / -1; margin-top: 2px; border-radius: 12px; overflow: hidden; }
 .spotify-slot iframe { display: block; width: 100%; height: 152px; border: 0; }
-.photo-row { display: grid; grid-template-columns: 1.33fr .67fr 1.43fr; align-items: center; gap: clamp(18px, 3vw, 40px); margin-top: 48px; padding: 0 8px; }
+.photo-row { display: grid; grid-template-columns: 1.33fr .67fr 1.43fr; align-items: center; gap: clamp(18px, 3vw, 40px); margin-top: 22px; padding: 0 8px; }
 .photo-row figure { position: relative; margin: 0; background: #fff; padding: 8px; box-shadow: 0 10px 24px -14px rgba(0,0,0,.3); }
 .photo-row figure img { width: 100%; }
 .photo-row figure:nth-child(1) { rotate: -1.8deg; }
 .photo-row figure:nth-child(2) { rotate: 1.5deg; }
 .photo-row figure:nth-child(3) { rotate: -1deg; }
+/* middle photo: one vertical strip over the top edge, a little off-centre */
+.photo-row figure:nth-child(2) .tape { top: -22px; bottom: auto; left: 44%; right: auto; margin: 0; width: 24px; height: 52px; transform: rotate(5deg); }
 
 /* ---------------- Contact ---------------- */
 .contact { text-align: center; padding: clamp(80px, 13vh, 136px) var(--pad) clamp(56px, 9vh, 96px); border-top: 1px dashed var(--line); }
@@ -465,11 +471,7 @@ li.open .row .arr { transform: rotate(90deg); }
   .nav { display: none; }
   .name-wrap { margin: 34px 0 60px; }
   .tagline br { display: none; }
-  .sticker { font-size: 12px; padding: 5px 8px 4px; }
-  .sticker.tl { left: -10px; top: -22px; }
-  .sticker.tr { right: -10px; top: -18px; }
-  .sticker.bl { left: -8px; bottom: -20px; }
-  .sticker.br { right: -10px; bottom: -22px; }
+  .sticker { --ox: 10%; }   /* little room at the screen edges: overlap more */
   .about { grid-template-columns: minmax(0, 1fr); }
   .about .polaroid { width: 100%; max-width: 250px; margin: 0 auto; }
   .row { grid-template-columns: 72px minmax(0, 1fr); gap: 14px; }
@@ -492,6 +494,7 @@ li.open .row .arr { transform: rotate(90deg); }
   .photo-row .t-bl { bottom: 2px; left: -9px; }
   .photo-row .t-top { top: -5px; margin-left: -17px; }
   .photo-row .t-side { right: -12px; width: 28px; }
+  .photo-row figure:nth-child(2) .tape { top: -12px; width: 11px; height: 28px; }
   .lab { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
   .dish-hint { right: -10px; top: -22px; }
   .footer { flex-direction: column; }
