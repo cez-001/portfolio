@@ -1385,53 +1385,98 @@ function setupBranding() {
 }
 
 // Home: two groups (Digitalizar / Organizar). Opening one closes the other.
-// The tiles of the open group fade out; the new ones drift gently out of the
-// centre of their rectangle and fade in, one after the other.
+// The rectangles resize continuously (the one that opens pushes and squeezes
+// the other) on a slow S-curve; only the three tiles inside fade out / in.
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const GROUP_MS = 800;
+const GROUP_EASE = 'cubic-bezier(.65, 0, .35, 1)';
 let groupBusy = false;
 
 async function openGroup(name) {
   if (groupBusy) return;
   const groups = $('.groups');
+  const all = [...groups.querySelectorAll('.group')];
   const currentEl = groups.querySelector('.group.open');
-  const current = currentEl?.dataset.group || '';
-  const next = name === current ? '' : name;
+  const next = name === (currentEl?.dataset.group || '') ? '' : name;
   const animate = !reduceMotion.matches && !document.body.classList.contains('has-doc') && !!groups.animate;
-  groupBusy = true;
-  try {
-    if (animate && currentEl) {
-      const fades = [...currentEl.querySelectorAll('.tile')].map((t) =>
-        t.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.97)' }], { duration: 200, easing: 'ease-in', fill: 'forwards' }));
-      await Promise.all(fades.map((f) => f.finished));
-      fades.forEach((f) => f.cancel());
-    }
-    groups.querySelectorAll('.group').forEach((g) => {
+  const apply = () => {
+    all.forEach((g) => {
       const on = g.dataset.group === next;
       g.classList.toggle('open', on);
       g.querySelector('.group-head').setAttribute('aria-expanded', String(on));
     });
     groups.classList.toggle('has-open', !!next);
-    if (animate) {
-      groups.querySelectorAll('.group-head').forEach((h) =>
-        h.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' }));
-      if (next) bubbleIn(groups.querySelector(`.group[data-group="${next}"]`));
+  };
+  if (!animate) return apply();
+
+  groupBusy = true;
+  try {
+    // 1. the tiles of the open group fade away
+    if (currentEl) {
+      const outs = [...currentEl.querySelectorAll('.tile')].map((t) =>
+        t.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-in', fill: 'forwards' }));
+      await Promise.all(outs.map((f) => f.finished));
+      outs.forEach((f) => f.cancel());
     }
+
+    // 2. measure, switch, measure again (FLIP)
+    const parts = (g) => {
+      const h = g.querySelector('.group-head');
+      return [h.querySelector('.tile-icon'), h.querySelector('.tile-text b'), h.querySelector('.tile-text small'), h.querySelector('.group-chev')];
+    };
+    const rect = (el) => el.getBoundingClientRect();
+    const before = all.map((g) => ({ box: rect(g), parts: parts(g).map(rect) }));
+    apply();
+    const after = all.map((g) => ({ box: rect(g), parts: parts(g).map(rect) }));
+
+    const anims = [];
+    const boxes = [];
+    const opts = { duration: GROUP_MS, easing: GROUP_EASE };
+    all.forEach((g, gi) => {
+      const b = before[gi], a = after[gi];
+      // the rectangle itself: real width/height, so it reflows as it goes
+      g.style.flex = 'none';
+      g.style.overflow = 'hidden';
+      boxes.push(g.animate([
+        { width: `${b.box.width}px`, height: `${b.box.height}px` },
+        { width: `${a.box.width}px`, height: `${a.box.height}px` },
+      ], { ...opts, fill: 'forwards' }));
+      // icon, title and arrow glide from where they were (relative to their rectangle)
+      parts(g).forEach((el, i) => {
+        const pb = b.parts[i], pa = a.parts[i];
+        if (!pa.width) return;
+        if (!pb.width) { // appears: fade in once the rectangle has made room
+          anims.push(el.animate([{ opacity: 0 }, { opacity: 0, offset: .5 }, { opacity: 1 }], opts));
+          return;
+        }
+        const right = i === 3; // the arrow is anchored to the right edge
+        const dx = right ? (pb.right - b.box.right) - (pa.right - a.box.right) : (pb.left - b.box.left) - (pa.left - a.box.left);
+        const dy = (pb.top - b.box.top) - (pa.top - a.box.top);
+        const sc = i === 3 ? 1 : pb.height / pa.height;
+        anims.push(el.animate([
+          { transformOrigin: right ? '100% 0' : '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sc})` },
+          { transformOrigin: right ? '100% 0' : '0 0', transform: 'none' },
+        ], opts));
+      });
+    });
+
+    // 3. the new tiles fade in while the rectangle finishes opening
+    if (next) {
+      groups.querySelector(`.group[data-group="${next}"]`).querySelectorAll('.tile').forEach((t, i) => {
+        anims.push(t.animate([
+          { opacity: 0, transform: 'translateY(10px)' },
+          { opacity: 1, transform: 'none' },
+        ], { duration: 520, delay: GROUP_MS * 0.5 + i * 90, easing: 'cubic-bezier(.33, 0, .2, 1)', fill: 'backwards' }));
+      });
+    }
+    // hand the rectangles back to the CSS layout the moment they arrive
+    await Promise.all(boxes.map((x) => x.finished.catch(() => {})));
+    all.forEach((g) => { g.style.flex = ''; g.style.overflow = ''; });
+    boxes.forEach((x) => x.cancel());
+    await Promise.all(anims.map((x) => x.finished.catch(() => {})));
   } finally {
     groupBusy = false;
   }
-}
-
-function bubbleIn(group) {
-  const box = group.querySelector('.group-tiles').getBoundingClientRect();
-  const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
-  [...group.querySelectorAll('.tile')].forEach((t, i) => {
-    const r = t.getBoundingClientRect();
-    const dx = (cx - (r.left + r.width / 2)) * 0.18, dy = (cy - (r.top + r.height / 2)) * 0.18;
-    t.animate([
-      { opacity: 0, transform: `translate(${dx}px, ${dy}px) scale(.94)`, borderRadius: '28px' },
-      { opacity: 1, transform: 'none', borderRadius: '14px' },
-    ], { duration: 560, delay: 60 + i * 70, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'backwards' });
-  });
 }
 
 // ---------------- install guide ----------------
