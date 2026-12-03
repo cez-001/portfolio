@@ -136,6 +136,7 @@ function render() {
   $('#cc-view').hidden = state.mode !== 'cc';
   renderPages();
   renderCC();
+  sizeTiles();
 }
 
 // mode: 'doc' = home, 'cc' = Cartão de Cidadão screen. Uses history so the
@@ -160,8 +161,10 @@ function renderPages() {
   state.pages.forEach((p, i) => {
     const b = document.createElement('button');
     b.className = 'page';
+    b.dataset.id = p.id;
     const img = document.createElement('img');
     img.alt = `Página ${i + 1}`;
+    img.draggable = false;
     img.src = urlFor(p);
     const num = document.createElement('span');
     num.className = 'num';
@@ -173,7 +176,7 @@ function renderPages() {
       tag.textContent = 'PDF';
       b.appendChild(tag);
     }
-    b.onclick = () => pageMenu(p);
+    b.onclick = () => { if (!dragJustEnded) pageMenu(p); };
     el.appendChild(b);
   });
 }
@@ -503,7 +506,7 @@ async function ccToDoc() {
     await savePage(cv, { kind: 'doc', src: sheet, quad: fullQuad(sheet), filter: 'original', rotation: 0, contrast: 0, maxSide: 3508 });
     showView('doc', false);
     history.replaceState({ view: 'doc' }, '', location.pathname + location.search);
-    toast('Cartão de Cidadão juntado ao documento. Exporta em A4 para manter o tamanho real.');
+    toast('ID juntado ao documento. Exporta em A4 para manter o tamanho real.');
   } catch (err) {
     console.error(err);
     toast(`Erro: ${errMsg(err)}`);
@@ -749,7 +752,7 @@ function openEditor(cv, { src, quad, detected, filter, rotation, contrast, card,
       stage.removeEventListener('pointercancel', onUp);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onKey);
-      for (const id of ['ed-left', 'ed-right', 'ed-auto', 'ed-full', 'ed-rotl', 'ed-rotr', 'ed-another', 'ed-contrast-reset']) $(`#${id}`).onclick = null;
+      for (const id of ['ed-home', 'ed-left', 'ed-right', 'ed-auto', 'ed-full', 'ed-rotl', 'ed-rotr', 'ed-another', 'ed-contrast-reset']) $(`#${id}`).onclick = null;
       slider.oninput = null;
       svg.innerHTML = '';
       previewToken++;
@@ -772,6 +775,9 @@ function openEditor(cv, { src, quad, detected, filter, rotation, contrast, card,
     window.addEventListener('keydown', onKey);
 
     $('#ed-left').onclick = () => (step === 'crop' ? finish(null) : setStep('crop'));
+    $('#ed-home').onclick = () => choose('Sair sem guardar?', [
+      { label: 'Sair e voltar ao início', danger: true, action: () => { finish(null); goHome(); } },
+    ], 'Esta página não vai ser guardada.');
     $('#ed-right').onclick = () => {
       if (step === 'crop') { cancelAnimationFrame(anim); q = orderQuad(q); setStep('filter'); } else finish(result_());
     };
@@ -907,9 +913,9 @@ async function doExport(opts) {
         }
       }
     } else if (opts.format === 'pdf') {
-      files.push(new File([await buildCcPdf(opts)], `cartao-cidadao_${t}.pdf`, { type: 'application/pdf' }));
+      files.push(new File([await buildCcPdf(opts)], `id_${t}.pdf`, { type: 'application/pdf' }));
     } else {
-      files.push(new File([await buildCcJpeg(opts)], `cartao-cidadao_${t}.jpg`, { type: 'image/jpeg' }));
+      files.push(new File([await buildCcJpeg(opts)], `id_${t}.jpg`, { type: 'image/jpeg' }));
     }
     busy(false);
     showResult(files);
@@ -986,7 +992,7 @@ function openExport() {
   try { saved = JSON.parse(localStorageGet('exportOpts') || '{}'); } catch (_) { /* ignore */ }
   openModal((box, close) => {
     const h = document.createElement('h3');
-    h.textContent = doc ? `Exportar ${state.pages.length} página${state.pages.length > 1 ? 's' : ''}` : 'Exportar Cartão de Cidadão';
+    h.textContent = doc ? `Exportar ${state.pages.length} página${state.pages.length > 1 ? 's' : ''}` : 'Exportar ID (frente e verso)';
     box.appendChild(h);
     if (!doc && !(state.front && state.back)) {
       const p = document.createElement('p');
@@ -1034,6 +1040,143 @@ function clearAll() {
       },
     },
   ], 'Esta ação não pode ser desfeita.');
+}
+
+// ---------------- drag to reorder ----------------
+
+// Mouse: press and move. Touch: hold ~0.3 s, then drag (a quick swipe still scrolls).
+let dragJustEnded = false;
+
+function setupReorder(grid) {
+  let d = null;
+
+  const cleanup = () => {
+    if (!d) return;
+    clearTimeout(d.timer);
+    document.removeEventListener('pointermove', onMove);
+    document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onCancel);
+    document.removeEventListener('touchmove', blockScroll);
+    cancelAnimationFrame(d.raf);
+    if (d.ghost) d.ghost.remove();
+    if (d.el) d.el.classList.remove('dragging');
+    grid.classList.remove('reordering');
+    d = null;
+  };
+  const blockScroll = (e) => { if (d && d.started) e.preventDefault(); };
+
+  function begin() {
+    d.started = true;
+    const r = d.el.getBoundingClientRect();
+    d.dx = d.x - r.left;
+    d.dy = d.y - r.top;
+    const g = d.el.cloneNode(true);
+    g.className = 'page drag-ghost';
+    g.style.width = `${r.width}px`;
+    g.style.height = `${r.height}px`;
+    document.body.appendChild(g);
+    d.ghost = g;
+    d.el.classList.add('dragging');
+    grid.classList.add('reordering');
+    if (navigator.vibrate) navigator.vibrate(12);
+    place();
+    autoScroll();
+  }
+
+  function place() {
+    d.ghost.style.transform = `translate(${d.x - d.dx}px, ${d.y - d.dy}px) rotate(-3deg)`;
+    const over = document.elementFromPoint(d.x, d.y)?.closest('.page');
+    if (!over || over === d.el || over.parentElement !== grid) return;
+    const r = over.getBoundingClientRect();
+    const before = d.x < r.left + r.width / 2;
+    const ref = before ? over : over.nextSibling;
+    if (ref !== d.el && ref !== d.el.nextSibling) grid.insertBefore(d.el, ref);
+    else if (!before && over.nextSibling === null) grid.appendChild(d.el);
+  }
+
+  // keep scrolling while the page is held near the top/bottom edge
+  function autoScroll() {
+    if (!d || !d.started) return;
+    const edge = 70;
+    const v = d.y < edge ? -(edge - d.y) / 4 : d.y > innerHeight - edge ? (d.y - (innerHeight - edge)) / 4 : 0;
+    if (v) { window.scrollBy(0, v); place(); }
+    d.raf = requestAnimationFrame(autoScroll);
+  }
+
+  function onMove(e) {
+    if (!d || e.pointerId !== d.id) return;
+    d.x = e.clientX;
+    d.y = e.clientY;
+    if (!d.started) {
+      const moved = Math.hypot(d.x - d.x0, d.y - d.y0) > 8;
+      if (!moved) return;
+      if (d.touch) { cleanup(); return; } // finger moved before the hold: it's a scroll
+      begin();
+      return;
+    }
+    e.preventDefault();
+    place();
+  }
+
+  function onUp(e) {
+    if (!d || e.pointerId !== d.id) return;
+    if (d.started) {
+      const ids = [...grid.querySelectorAll('.page')].map((el) => el.dataset.id);
+      const byId = new Map(state.pages.map((p) => [p.id, p]));
+      const next = ids.map((id) => byId.get(id)).filter(Boolean);
+      const changed = next.some((p, i) => p !== state.pages[i]);
+      dragJustEnded = true;
+      setTimeout(() => { dragJustEnded = false; }, 0);
+      cleanup();
+      if (changed) { state.pages = next; saveOrder(); }
+      render();
+      return;
+    }
+    cleanup();
+  }
+  function onCancel() { cleanup(); render(); }
+
+  grid.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest('.page');
+    if (!el || (e.pointerType === 'mouse' && e.button !== 0) || state.pages.length < 2) return;
+    cleanup();
+    d = { el, id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', started: false };
+    if (d.touch) d.timer = setTimeout(() => { if (d && !d.started) begin(); }, 300);
+    document.addEventListener('pointermove', onMove, { passive: false });
+    document.addEventListener('pointerup', onUp);
+    document.addEventListener('pointercancel', onCancel);
+    document.addEventListener('touchmove', blockScroll, { passive: false });
+  });
+  // the long-press would otherwise open the image context menu on phones
+  grid.addEventListener('contextmenu', (e) => { if (e.target.closest('.page')) e.preventDefault(); });
+}
+
+// ---------------- branding ----------------
+
+function goHome() {
+  if (state.mode === 'cc') {
+    if (history.state?.view === 'cc') history.back(); else showView('doc', false);
+  }
+  window.scrollTo(0, 0);
+}
+
+function setupBranding() {
+  document.querySelectorAll('[data-home]').forEach((b) => { b.onclick = goHome; });
+  // easter egg: the pink dot leads to the portfolio, after asking
+  $('#logo-dot').onclick = () => choose('Visitar o portefólio do Carlos?', [
+    { label: 'Sim, abrir carlosecosta.pt', primary: true, action: () => window.open('https://carlosecosta.pt', '_blank', 'noopener') },
+  ], 'Abre numa janela nova. O Scan. continua aqui.');
+}
+
+// Home tiles fill the free height of the window, but never get taller than a bit
+// more than they are wide (so very tall windows don't produce stretched columns).
+function sizeTiles() {
+  const tiles = $('.tiles');
+  if (!tiles) return;
+  const cols = getComputedStyle(tiles).gridTemplateColumns.split(' ').length || 4;
+  const gap = parseFloat(getComputedStyle(tiles).columnGap) || 16;
+  const tileW = (tiles.clientWidth - gap * (cols - 1)) / cols;
+  tiles.style.setProperty('--tiles-max', `${Math.round(tileW * 1.1)}px`);
 }
 
 // ---------------- install guide ----------------
@@ -1096,6 +1239,8 @@ async function init() {
   document.addEventListener('touchstart', () => {}, { passive: true });
   layoutA4();
   setupInstall();
+  setupBranding();
+  setupReorder($('#pages'));
 
   // home
   $('#tile-scan').onclick = () => pick('camera', 'doc');
@@ -1103,7 +1248,6 @@ async function init() {
   $('#tile-merge').onclick = () => pick('merge', 'doc');
   $('#tile-cc').onclick = () => showView('cc');
   $('#doc-add-cam').onclick = () => pick('camera', 'doc');
-  $('#doc-add-file').onclick = () => pick('import', 'doc');
   $('#doc-add-merge').onclick = () => pick('merge', 'doc');
   $('#doc-export').onclick = openExport;
   $('#doc-clear').onclick = clearAll;
@@ -1138,7 +1282,7 @@ async function init() {
     if (imgs.length) addFiles(imgs, !state.front ? 'front' : !state.back ? 'back' : 'front', false);
   });
 
-  window.addEventListener('resize', fitTagline);
+  window.addEventListener('resize', () => { fitTagline(); sizeTiles(); });
   if (document.fonts) document.fonts.ready.then(fitTagline);
 
   await restore();
@@ -1147,6 +1291,8 @@ async function init() {
   history.replaceState({ view: 'doc' }, '', location.pathname + location.search);
   if (wantCC) showView('cc'); else render();
   fitTagline();
+  sizeTiles();
+  if (isTouch) $('#doc-hint').textContent = 'Mantém uma página premida e arrasta para mudar a ordem. Toca para editar ou apagar.';
 
   // no offline cache while developing locally (it would serve stale files)
   const dev = ['localhost', '127.0.0.1'].includes(location.hostname);

@@ -89,9 +89,10 @@ b, strong { font-weight: 700; }
 }
 /* home fills the window so the footer sits at the very bottom */
 #home-view { min-height: 100dvh; display: flex; flex-direction: column; }
-/* empty home: logo + tiles sit together in the middle of the window */
-body:not(.has-doc) .hero { margin-top: auto; }
-body:not(.has-doc) .tiles { margin-bottom: auto; }
+/* empty home: the tiles take the free height between the logo and the footer */
+@media (min-width: 760px) {
+  body:not(.has-doc) .tiles { flex: 1 1 auto; min-height: 200px; max-height: var(--tiles-max, 70vh); }
+}
 
 /* ---------- hero ---------- */
 .hero { margin: 6px 4px 24px; }
@@ -141,8 +142,7 @@ body:not(.has-doc) .tiles { margin-bottom: auto; }
 /* tiles grow with the window: taller on big screens, never tiny on small ones */
 /* proportions stay fixed; size follows the window width (capped so huge screens stay sane) */
 @media (min-width: 760px) {
-  .tiles { max-width: min(100%, calc((100dvh - 330px) * 4 * 1.25 + 48px)); }
-  .tile { aspect-ratio: 5 / 4; min-height: 0; padding: clamp(16px, 1.4vw, 26px); }
+  .tile { min-height: 0; padding: clamp(16px, 1.4vw, 26px); }
 }
 .tile-icon {
   width: clamp(58px, 5vw, 96px); height: clamp(58px, 5vw, 96px); flex: none;
@@ -205,7 +205,7 @@ body:not(.has-doc) .tiles { margin-bottom: auto; }
 .panel-actions .nb-btn.grow { flex: 2 1 100%; }
 @media (min-width: 600px) { .panel-actions .nb-btn.grow { flex-basis: 0; } }
 
-.pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 16px; }
+.pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(118px, 15vw, 250px), 1fr)); gap: clamp(16px, 1.6vw, 26px); }
 .page {
   position: relative;
   aspect-ratio: 3 / 4;
@@ -498,3 +498,41 @@ body:not(.has-doc) .tiles { margin-bottom: auto; }
 
 /* every row of tiles gets the same height */
 .tiles { grid-auto-rows: 1fr; }
+
+/* easter egg: the pink dot is a (quiet) button */
+.logo-dot {
+  font: inherit; color: var(--pink); background: none; border: 0; padding: 0; margin: 0;
+  text-shadow: 4px 4px 0 var(--ink); cursor: pointer; line-height: inherit;
+}
+.logo-dot:active { transform: translate(2px, 2px); }
+
+/* small brand mark inside the app's screens: back to the home page */
+.mini-logo {
+  display: inline-flex; align-items: center; gap: 7px; flex: none;
+  background: none; border: 0; padding: 4px; cursor: pointer;
+  font-family: var(--display); font-size: 18px; color: var(--ink);
+}
+.mini-logo img { width: 28px; height: 28px; display: block; }
+.mini-logo i { font-style: normal; color: var(--pink); }
+.mini-logo.light { color: #fff; }
+.view-head .mini-logo { margin-left: auto; }
+.ed-top #ed-title { flex: 1; }
+@media (max-width: 480px) { .mini-logo span { display: none; } }
+.h2-sub { font-family: var(--body); font-size: 16px; font-weight: 600; opacity: .65; margin-left: 4px; }
+
+.nowrap { white-space: nowrap; }
+
+/* drag to reorder */
+.pages .page { touch-action: manipulation; -webkit-touch-callout: none; cursor: grab; }
+.pages.reordering .page { transition: none; }
+.page.dragging { opacity: .3; border-style: dashed; box-shadow: none; }
+.drag-ghost {
+  position: fixed; left: 0; top: 0; z-index: 60; margin: 0;
+  pointer-events: none; cursor: grabbing;
+  box-shadow: 8px 8px 0 var(--ink);
+}
+
+/* when the tiles hit their size cap, keep the content block centred (footer stays at the bottom) */
+body:not(.has-doc) .hero { margin-top: auto; }
+body:not(.has-doc) #home-view > .foot-info, body:not(.has-doc) #install-panel { margin-bottom: auto; }
+body:not(.has-doc) #home-view > .foot-info:has(+ #install-panel:not([hidden])) { margin-bottom: 0; }

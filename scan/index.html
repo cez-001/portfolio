@@ -25,7 +25,7 @@
 <div id="home-view" class="view">
   <header class="hero">
     <div class="brand">
-      <h1 class="logo"><span id="logo-text">SCAN<span class="logo-dot">.</span></span></h1>
+      <h1 class="logo"><span id="logo-text">SCAN<button class="logo-dot" id="logo-dot" aria-label="Visitar o portefólio do Carlos">.</button></span></h1>
       <p class="tagline" id="tagline">Digitaliza documentos. Sem contas, sem nuvem. 100% local.</p>
     </div>
   </header>
@@ -41,7 +41,7 @@
       <span class="tile-icon">
         <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="9" width="34" height="30" rx="3" fill="#fff" stroke="currentColor" stroke-width="3.5"/><path d="M11 35l9-11 6 7 4-4 7 8z" fill="#74C7EC" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><circle cx="17" cy="18" r="3.5" fill="#FFD23F" stroke="currentColor" stroke-width="3"/></svg>
       </span>
-      <span class="tile-text"><b>Importar</b><small>Fotos da fototeca</small></span>
+      <span class="tile-text"><b>Importar</b><small>Fotos da galeria</small></span>
     </button>
     <button id="tile-merge" class="tile c-green">
       <span class="tile-icon">
@@ -53,7 +53,7 @@
       <span class="tile-icon">
         <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="11" width="38" height="26" rx="4" fill="#fff" stroke="currentColor" stroke-width="3.5"/><circle cx="16" cy="22" r="4.5" fill="#B8F35D" stroke="currentColor" stroke-width="3"/><path d="M9 33c1.5-4 4-6 7-6s5.5 2 7 6" fill="none" stroke="currentColor" stroke-width="3"/><path d="M27 20h11M27 26h11M27 32h7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
       </span>
-      <span class="tile-text"><b><span class="lbl-long">Cartão de Cidadão</span><span class="lbl-short">Cartão CC</span></b><small>Frente e verso, tamanho real</small></span>
+      <span class="tile-text"><b>ID</b><small>Frente e verso</small></span>
     </button>
   </nav>
 
@@ -62,12 +62,11 @@
       <h2>Documento <span id="doc-count" class="badge c-yellow"><b>0</b> páginas</span></h2>
       <button id="doc-clear" class="nb-btn small c-white clear-btn" aria-label="Limpar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Limpar</span></button>
     </div>
-    <p class="panel-hint">Toca numa página para editar, mudar de posição ou apagar.</p>
+    <p class="panel-hint" id="doc-hint">Arrasta as páginas para mudar a ordem. Clica numa para editar ou apagar.</p>
     <div id="pages" class="pages"></div>
     <div class="panel-actions">
       <button id="doc-add-cam" class="nb-btn c-white">+ Foto</button>
-      <button id="doc-add-file" class="nb-btn c-white">+ Imagem</button>
-      <button id="doc-add-merge" class="nb-btn c-white">+ PDF</button>
+      <button id="doc-add-merge" class="nb-btn c-white">+ Ficheiros</button>
       <button id="doc-export" class="nb-btn c-green grow">Exportar ↓</button>
     </div>
   </section>
@@ -125,14 +124,15 @@
     </ol>
   </div>
 
-  <footer class="foot">Vibe-coded pelo Carlos nas horas de almoço, para amigos e família <svg class="heart" viewBox="0 0 24 24" aria-label="com amor"><path d="M12 21s-7.5-4.6-9.6-9.4C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.6.8-1.4 2.3-2.6 4.4-2.6 3.6 0 5.7 3.7 4.2 7.1C19.5 16.4 12 21 12 21z" fill="#FF8FB1" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg></footer>
+  <footer class="foot">Vibe-coded pelo Carlos, nas horas de almoço, <span class="nowrap">para amigos e família <svg class="heart" viewBox="0 0 24 24" aria-label="com amor"><path d="M12 21s-7.5-4.6-9.6-9.4C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.6.8-1.4 2.3-2.6 4.4-2.6 3.6 0 5.7 3.7 4.2 7.1C19.5 16.4 12 21 12 21z" fill="#FF8FB1" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg></span></footer>
 </div>
 
 <!-- ================= CARTÃO DE CIDADÃO ================= -->
 <div id="cc-view" class="view" hidden>
   <header class="view-head">
     <button id="cc-back" class="nb-btn small c-white" aria-label="Voltar">← Voltar</button>
-    <h2>Cartão de Cidadão</h2>
+    <h2>ID <span class="h2-sub">frente e verso</span></h2>
+    <button class="mini-logo" data-home aria-label="Voltar ao início"><img src="icons/favicon.png" alt=""><span>SCAN<i>.</i></span></button>
   </header>
 
   <div class="cc-layout">
@@ -158,7 +158,7 @@
           <button class="nb-btn small c-white" data-kind="import" data-side="back">Upload</button>
         </div>
       </div>
-      <p class="hint">Toca num cartão na folha para o editar. Fica com 85,6 × 54 mm, centrado numa folha A4: ao imprimir escolhe <b>tamanho real / 100%</b>, não “ajustar à página”.</p>
+      <p class="hint">Para cartões no formato do Cartão de Cidadão, carta de condução ou cartão bancário (85,6 × 54 mm). Toca num cartão na folha para o editar. Ao imprimir escolhe <b>tamanho real / 100%</b>, não “ajustar à página”.</p>
       <div class="panel-actions">
         <button id="cc-clear" class="nb-btn c-white">Limpar</button>
         <button id="cc-to-doc" class="nb-btn c-white">+ Juntar ao documento</button>
@@ -175,6 +175,7 @@
 <!-- ================= EDITOR ================= -->
 <div id="editor" class="editor" hidden>
   <div class="ed-top">
+    <button class="mini-logo light" id="ed-home" aria-label="Voltar ao início"><img src="icons/favicon.png" alt=""><span>SCAN<i>.</i></span></button>
     <button id="ed-left" class="nb-btn small c-white">Cancelar</button>
     <span id="ed-title">Ajustar cantos</span>
     <button id="ed-right" class="nb-btn small c-yellow">Seguinte</button>
