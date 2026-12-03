@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Scan">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<title>Scan</title>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-row">
+    <h1>Scan</h1>
+    <button id="btn-clear" class="link" hidden>Limpar</button>
+  </div>
+  <div class="seg" role="tablist">
+    <button role="tab" data-mode="doc">Documentos</button>
+    <button role="tab" data-mode="cc">Cartão de Cidadão</button>
+  </div>
+</header>
+
+<main>
+  <section id="doc-view">
+    <div id="pages" class="pages"></div>
+    <div id="doc-empty" class="empty">
+      <p><strong>Sem páginas.</strong></p>
+      <p>Tira uma foto ou importa imagens. Os cantos são detetados automaticamente e podes ajustá-los.</p>
+      <p class="muted">Toca numa página para editar, mudar de posição ou apagar.</p>
+    </div>
+  </section>
+
+  <section id="cc-view" hidden>
+    <div class="a4" id="a4">
+      <button class="card-slot" id="slot-front" data-side="front"></button>
+      <button class="card-slot" id="slot-back" data-side="back"></button>
+    </div>
+    <p class="hint">Frente e verso em tamanho real (85,6 × 54 mm), centrados numa folha A4.<br>
+      Ao imprimir escolhe <strong>tamanho real / 100%</strong>, não “ajustar à página”.</p>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <button id="btn-camera" class="btn">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+    Câmara
+  </button>
+  <button id="btn-import" class="btn">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 17l4-5 3 3 2-2 3 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="9" cy="9.5" r="1.4" fill="currentColor"/></svg>
+    Importar
+  </button>
+  <button id="btn-export" class="btn primary">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Exportar
+  </button>
+</footer>
+
+<input id="in-camera" type="file" accept="image/*" capture="environment" hidden>
+<input id="in-import" type="file" accept="image/*" multiple hidden>
+
+<div id="editor" class="editor" hidden>
+  <div class="ed-top">
+    <button id="ed-left" class="link light">Cancelar</button>
+    <span id="ed-title">Ajustar cantos</span>
+    <button id="ed-right" class="link light strong">Seguinte</button>
+  </div>
+  <div id="ed-stage" class="ed-stage">
+    <div id="ed-frame" class="ed-frame">
+      <canvas id="ed-canvas"></canvas>
+      <svg id="ed-svg"></svg>
+    </div>
+    <canvas id="ed-result" hidden></canvas>
+    <canvas id="ed-loupe" class="loupe" hidden></canvas>
+    <div id="ed-spin" class="spinner small" hidden></div>
+  </div>
+  <div id="ed-tools-crop" class="ed-tools">
+    <button id="ed-auto" class="chip">Detetar cantos</button>
+    <button id="ed-full" class="chip">Imagem inteira</button>
+  </div>
+  <div id="ed-tools-filter" class="ed-tools col" hidden>
+    <div id="ed-filters" class="chips"></div>
+    <div class="row">
+      <button id="ed-rotl" class="chip" aria-label="Rodar para a esquerda">⟲ Rodar</button>
+      <button id="ed-rotr" class="chip" aria-label="Rodar para a direita">Rodar ⟳</button>
+      <button id="ed-another" class="chip accent" hidden>Guardar + nova foto</button>
+    </div>
+  </div>
+</div>
+
+<div id="modal" class="modal" hidden></div>
+<div id="busy" class="busy" hidden><div class="spinner"></div><p id="busy-text"></p></div>
+<div id="toast" class="toast" hidden></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
