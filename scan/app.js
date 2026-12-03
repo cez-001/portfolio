@@ -156,7 +156,7 @@ function renderPages() {
   const n = state.pages.length;
   $('#doc-section').hidden = n === 0;
   document.body.classList.toggle('has-doc', n > 0);
-  $('#doc-count').textContent = n;
+  $('#doc-count').innerHTML = `<b>${n}</b> ${n === 1 ? 'página' : 'páginas'}`;
   state.pages.forEach((p, i) => {
     const b = document.createElement('button');
     b.className = 'page';
@@ -214,7 +214,30 @@ function layoutA4() {
 }
 
 // The tagline sits under "SCAN." and is sized to exactly its width, on one line.
+// Privacy note: the title is sized to the width of the two lines under it, each kept on
+// one line. When there is no room for that (phones), the lines simply wrap.
+function fitCallout() {
+  const box = $('.callout-text');
+  if (!box || $('#home-view').hidden) return;
+  const title = box.querySelector('b');
+  const lines = [...box.querySelectorAll('p')];
+  box.classList.add('fit');
+  title.style.fontSize = '20px';
+  const lineW = Math.max(...lines.map((p) => p.getBoundingClientRect().width));
+  const callout = box.parentElement;
+  const icon = callout.querySelector('.callout-icon');
+  const avail = callout.clientWidth - (icon ? icon.offsetWidth + 14 : 0);
+  const tw = title.getBoundingClientRect().width;
+  if (lineW <= avail + 1 && tw) {
+    title.style.fontSize = `${Math.max(16, Math.min(44, (20 * lineW) / tw))}px`;
+  } else {
+    box.classList.remove('fit');
+    title.style.fontSize = '';
+  }
+}
+
 function fitTagline() {
+  fitCallout();
   const logo = $('#logo-text');
   const tag = $('#tagline');
   if (!logo || !tag || $('#home-view').hidden) return;
@@ -1123,7 +1146,9 @@ async function init() {
   if (wantCC) showView('cc'); else render();
   fitTagline();
 
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  // no offline cache while developing locally (it would serve stale files)
+  const dev = ['localhost', '127.0.0.1'].includes(location.hostname);
+  if ('serviceWorker' in navigator && location.protocol !== 'file:' && !dev) {
     navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
   }
   // warm up OpenCV in the background so the first scan is fast
