@@ -4,6 +4,7 @@ import {
 } from './scan.js';
 import { buildPdf, MM } from './pdf.js';
 import { isPdf, openPdf, renderPdfPage, buildMergedPdf, splitPdf } from './pdftools.js';
+import { compressImageFile, compressPdfFile } from './compress.js';
 import * as store from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -646,8 +647,6 @@ async function runSplit() {
 
 // ---------------- Comprimir (PDFs and images) ----------------
 
-const baseName = (name) => name.replace(/\.[^.]+$/, '');
-
 function compressFlow(files) {
   const total = files.reduce((t, f) => t + f.size, 0);
   const largest = Math.max(...files.map((f) => f.size));
@@ -661,38 +660,39 @@ function compressFlow(files) {
     now.textContent = `Agora: ${fmtSize(total)}${files.length > 1 ? ' no total' : ''}`;
     box.appendChild(now);
 
-    const mode = segField(box, 'Objetivo', 'mode', [['size', 'Peso máximo'], ['res', 'Resolução']], saved.mode || 'size');
+    const mode = segField(box, 'Objetivo', 'mode', [['auto', 'Automático'], ['size', 'Peso máximo']], saved.mode === 'size' ? 'size' : 'auto');
+
+    const autoNote = document.createElement('p');
+    autoNote.className = 'note';
+    autoNote.textContent = 'Mantém a resolução e baixa a qualidade só até onde a diferença deixa de se notar.';
+    box.appendChild(autoNote);
 
     const sizeBox = document.createElement('div');
     sizeBox.className = 'field-box';
     const suggest = Math.max(0.1, Math.round((largest / 1048576 / 3) * 10) / 10);
     sizeBox.innerHTML = `<label class="field" for="cmp-mb">Peso máximo${files.length > 1 ? ' por ficheiro' : ''}</label>
-      <div class="mb-input"><input id="cmp-mb" type="number" min="0.05" step="0.1" inputmode="decimal" value="${suggest}"><span>MB</span></div>`;
+      <div class="mb-input"><input id="cmp-mb" type="number" min="0.05" step="0.1" inputmode="decimal" value="${suggest}"><span>MB</span></div>
+      <p class="note">Primeiro baixa a qualidade (sem descer de um nível aceitável); só reduz a resolução se for preciso.</p>`;
     box.appendChild(sizeBox);
-
-    const resBox = document.createElement('div');
-    resBox.className = 'field-box';
-    const res = segField(resBox, 'Resolução', 'res', [['high', 'Alta'], ['medium', 'Média'], ['low', 'Baixa']], saved.res || 'medium');
-    box.appendChild(resBox);
 
     if (files.some(isPdf)) {
       const note = document.createElement('p');
       note.className = 'note';
-      note.textContent = 'Nos PDFs, cada página passa a imagem: o texto deixa de ser selecionável.';
+      note.textContent = 'Nos PDFs só as imagens são recomprimidas: o texto fica intacto e selecionável.';
       box.appendChild(note);
     }
     const sync = () => {
       const m = segValue(mode);
       sizeBox.hidden = m !== 'size';
-      resBox.hidden = m !== 'res';
+      autoNote.hidden = m !== 'auto';
     };
     mode.addEventListener('change', sync);
     sync();
 
     addButton(box, 'Comprimir', 'primary', () => {
       const mb = parseFloat(String(box.querySelector('#cmp-mb').value).replace(',', '.'));
-      const opts = { mode: segValue(mode), res: segValue(res), mb: mb > 0 ? mb : suggest };
-      localStorageSet('compressOpts', JSON.stringify({ mode: opts.mode, res: opts.res }));
+      const opts = { mode: segValue(mode), mb: mb > 0 ? mb : suggest };
+      localStorageSet('compressOpts', JSON.stringify({ mode: opts.mode }));
       close();
       runCompress(files, opts);
     });
@@ -710,8 +710,8 @@ async function runCompress(files, opts) {
     await nextFrame();
     try {
       const r = isPdf(f)
-        ? await compressPdf(f, opts, (m) => busy(prefix + m))
-        : await compressImage(f, opts);
+        ? await compressPdfFile(f, opts, (m) => busy(prefix + m))
+        : await compressImageFile(f, opts);
       out.push(r.file);
       const pct = Math.round((1 - r.file.size / f.size) * 100);
       lines.push(`${f.name}: ${fmtSize(f.size)} → ${fmtSize(r.file.size)}${r.file !== f && pct > 0 ? ` (−${pct}%)` : ''}${r.note ? ` · ${r.note}` : ''}`);
@@ -723,103 +723,6 @@ async function runCompress(files, opts) {
   busy(false);
   if (out.length) showResult(out, lines);
   else toast(lines[0] || 'Não foi possível comprimir.');
-}
-
-async function compressImage(file, { mode, mb, res }) {
-  const src = await blobToCanvas(file, 6000);
-  const name = `${baseName(file.name)}_comprimido.jpg`;
-  const longest = Math.max(src.width, src.height);
-  const enc = (scale, q) => {
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(src.width * scale));
-    c.height = Math.max(1, Math.round(src.height * scale));
-    const x = c.getContext('2d');
-    x.fillStyle = '#fff';
-    x.fillRect(0, 0, c.width, c.height);
-    x.imageSmoothingQuality = 'high';
-    x.drawImage(src, 0, 0, c.width, c.height);
-    return canvasToBlob(c, q);
-  };
-  const asFile = (b) => new File([b], name, { type: 'image/jpeg' });
-
-  if (mode === 'res') {
-    const maxSide = { high: 2400, medium: 1600, low: 1000 }[res];
-    const q = { high: 0.85, medium: 0.78, low: 0.7 }[res];
-    const b = await enc(Math.min(1, maxSide / longest), q);
-    return b.size >= file.size ? { file, note: 'já estava mais leve' } : { file: asFile(b) };
-  }
-  const target = mb * 1048576;
-  if (file.size <= target) return { file, note: 'já estava abaixo do limite' };
-  let smallest = null;
-  for (const s0 of [1, 0.8, 0.64, 0.5, 0.4, 0.3, 0.22, 0.16]) {
-    const s = Math.min(s0, 4000 / longest);
-    let lo = 0.3, hi = 0.92;
-    const low = await enc(s, lo);
-    if (!smallest || low.size < smallest.size) smallest = low;
-    if (low.size > target) continue;
-    let found = low;
-    for (let it = 0; it < 5; it++) {
-      const mid = (lo + hi) / 2;
-      const b = await enc(s, mid);
-      if (b.size <= target) { found = b; lo = mid; } else hi = mid;
-    }
-    return { file: asFile(found) };
-  }
-  return { file: asFile(smallest), note: `não deu para chegar a ${fmtSize(target)}` };
-}
-
-async function compressPdf(file, { mode, mb, res }, progress) {
-  const doc = await openPdf(file);
-  const name = `${baseName(file.name)}_comprimido.pdf`;
-  const asFile = (b) => new File([b], name, { type: 'application/pdf' });
-  const n = doc.numPages;
-  // renders every page once at `dpi` and encodes it at each quality
-  const renderLevel = async (dpi, qualities) => {
-    const per = qualities.map(() => []);
-    for (let i = 0; i < n; i++) {
-      progress(`Página ${i + 1} de ${n}…`);
-      const page = await doc.getPage(i + 1);
-      const vp = page.getViewport({ scale: 1 });
-      const { canvas, ptW, ptH } = await renderPdfPage(doc, i, (Math.max(vp.width, vp.height) / 72) * dpi);
-      for (let k = 0; k < qualities.length; k++) {
-        const b = await canvasToBlob(canvas, qualities[k]);
-        per[k].push({ data: new Uint8Array(await b.arrayBuffer()), ptW, ptH });
-      }
-      canvas.width = 0; canvas.height = 0;
-    }
-    return per;
-  };
-  const build = (pages) => buildMergedPdf(pages.map((p) => ({
-    type: 'image', data: p.data, pageW: p.ptW, pageH: p.ptH, x: 0, y: 0, w: p.ptW, h: p.ptH,
-  })));
-  try {
-    if (mode === 'res') {
-      const dpi = { high: 200, medium: 144, low: 96 }[res];
-      const q = { high: 0.82, medium: 0.72, low: 0.6 }[res];
-      const [pages] = await renderLevel(dpi, [q]);
-      const blob = await build(pages);
-      return blob.size >= file.size ? { file, note: 'já estava mais leve' } : { file: asFile(blob) };
-    }
-    const target = mb * 1048576;
-    if (file.size <= target) return { file, note: 'já estava abaixo do limite' };
-    const Q = [0.85, 0.72, 0.6, 0.48, 0.36];
-    let smallest = null;
-    for (const dpi of [150, 120, 96, 72, 56]) {
-      const per = await renderLevel(dpi, Q);
-      for (let k = 0; k < Q.length; k++) {
-        const est = per[k].reduce((t, p) => t + p.data.length, 0) + 1500 * n;
-        if (est > target) continue;
-        const blob = await build(per[k]);
-        if (blob.size <= target) return { file: asFile(blob) };
-      }
-      const last = per[Q.length - 1];
-      const est = last.reduce((t, p) => t + p.data.length, 0);
-      if (!smallest || est < smallest.est) smallest = { est, pages: last };
-    }
-    return { file: asFile(await build(smallest.pages)), note: `não deu para chegar a ${fmtSize(target)}` };
-  } finally {
-    doc.destroy();
-  }
 }
 
 // ---------------- editor ----------------

@@ -538,20 +538,24 @@ body:not(.has-doc) .hero { margin-top: auto; }
 body:not(.has-doc) #home-view > .foot-info, body:not(.has-doc) #install-panel { margin-bottom: auto; }
 body:not(.has-doc) #home-view > .foot-info:has(+ #install-panel:not([hidden])) { margin-bottom: 0; }
 
-/* ---------- 6 tiles on phones: 3 per row, compact type ---------- */
+/* ---------- phones: full-width horizontal tiles, stacked ---------- */
 @media (max-width: 759px) {
-  .tiles { gap: 10px; }
-  .tile { min-height: 118px; padding: 11px 10px; gap: 10px; border-radius: 12px; box-shadow: var(--sh-sm); justify-content: flex-start; }
-  .tile-icon { width: 42px; height: 42px; border-width: 2.5px; border-radius: 10px; }
-  .tile-text b { font-size: 12.5px; letter-spacing: -0.01em; }
-  .tile-text small { font-size: 10.5px; line-height: 1.2; }
+  body:not(.has-doc) .tiles { grid-template-columns: 1fr; gap: 12px; }
+  body:not(.has-doc) .tile {
+    flex-direction: row; align-items: center; justify-content: flex-start;
+    min-height: 0; padding: 12px 14px; gap: 14px;
+  }
+  body:not(.has-doc) .tile-icon { width: 48px; height: 48px; }
+  body:not(.has-doc) .tile-text b { font-size: 19px; }
+  body:not(.has-doc) .tile-text small { font-size: 13px; }
+  /* a little air between the scan tools and the document tools */
+  body:not(.has-doc) .tiles > :nth-child(4) { margin-top: 10px; }
 }
-@media (max-width: 359px) { .tile-text small { display: none; } }
 
 /* easter egg dot reacts to the mouse */
-.logo-dot { display: inline-block; transition: transform .12s ease; transform-origin: 50% 80%; }
-@media (hover: hover) { .logo-dot:hover { transform: scale(1.18); } }
-.logo-dot:active { transform: scale(1.05) translate(2px, 2px); }
+.logo-dot { display: inline-block; transition: transform .2s ease; transform-origin: 50% 80%; }
+@media (hover: hover) { .logo-dot:hover { transform: scale(1.05); } }
+.logo-dot:active { transform: scale(1.02) translate(1px, 1px); }
 
 /* delete button on each page thumbnail */
 .page { cursor: pointer; }
