@@ -122,6 +122,7 @@ function detectAt(cv, canvas, maxSide) {
   const area = sw * sh;
   const mats = [];
   const keep = (m) => { mats.push(m); return m; };
+  const cands = [];
   let best = null;
 
   const consider = (bin) => {
@@ -141,7 +142,7 @@ function detectAt(cv, canvas, maxSide) {
           if (ap.rows === 4) {
             const pts = matToPts(ap);
             const pa = Math.abs(cv.contourArea(ap));
-            if (plausibleQuad(pts) && (!best || pa > best.area)) best = { area: pa, pts };
+            if (plausibleQuad(pts)) cands.push({ area: pa, pts });
             ap.delete();
             break;
           }
@@ -222,12 +223,53 @@ function detectAt(cv, canvas, maxSide) {
     const sinv = keep(new cv.Mat());
     cv.bitwise_not(sth, sinv);
     consider(sinv);
+    best = pickBest(cv, cands, gray, sw, sh);
   } finally {
     mats.forEach((m) => { try { m.delete(); } catch (_) {} });
   }
 
   if (!best) return null;
   return orderQuad(best.pts.map((p) => ({ x: p.x / scale, y: p.y / scale })));
+}
+
+// Scores candidate quads: a page is a big region that differs clearly from what is
+// just outside it. Shapes that run along two or more image borders are the photo
+// frame itself (or the background around the page), not a page.
+function pickBest(cv, cands, gray, sw, sh) {
+  const m = 0.02 * Math.max(sw, sh);
+  const near = (p) => ({ l: p.x < m, r: p.x > sw - m, t: p.y < m, b: p.y > sh - m });
+  const ring = Math.max(5, Math.round(0.035 * Math.min(sw, sh)));
+  const kRing = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(ring * 2 + 1, ring * 2 + 1));
+  let best = null;
+  const seen = new Set();
+  for (const c of cands) {
+    const q = orderQuad(c.pts);
+    const key = q.map((p) => `${Math.round(p.x / 6)},${Math.round(p.y / 6)}`).join('|');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    let borderEdges = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = near(q[i]), b = near(q[(i + 1) % 4]);
+      if ((a.l && b.l) || (a.r && b.r) || (a.t && b.t) || (a.b && b.b)) borderEdges++;
+    }
+    if (borderEdges >= 2) continue;
+    const mask = cv.Mat.zeros(sh, sw, cv.CV_8UC1);
+    const poly = cv.matFromArray(4, 1, cv.CV_32SC2, q.flatMap((p) => [Math.round(p.x), Math.round(p.y)]));
+    const polys = new cv.MatVector();
+    polys.push_back(poly);
+    cv.fillPoly(mask, polys, new cv.Scalar(255));
+    const outer = new cv.Mat();
+    cv.dilate(mask, outer, kRing);
+    cv.subtract(outer, mask, outer);
+    const inside = cv.mean(gray, mask)[0];
+    const outside = cv.countNonZero(outer) ? cv.mean(gray, outer)[0] : inside;
+    mask.delete(); outer.delete(); poly.delete(); polys.delete();
+    const contrast = Math.abs(inside - outside);
+    const score = (c.area / (sw * sh)) * (0.25 + contrast / 40);
+    if (contrast >= 8 && (!best || score > best.score)) best = { score, pts: q };
+  }
+  kRing.delete();
+  return best;
 }
 
 export function detectQuad(cv, canvas) {

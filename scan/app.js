@@ -1092,6 +1092,8 @@ function setupInstall() {
 // ---------------- init ----------------
 
 async function init() {
+  // iOS Safari only applies :active (the pressed look) when a touch listener exists
+  document.addEventListener('touchstart', () => {}, { passive: true });
   layoutA4();
   setupInstall();
 

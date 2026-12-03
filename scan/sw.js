@@ -1,6 +1,7 @@
-// Offline support. App files use stale-while-revalidate (updates show on the next
-// launch); OpenCV is cache-first. Bump VERSION to force a full refresh.
-const VERSION = 'scan-v3';
+// Offline support. App files are network-first (always the latest version when online,
+// cached copy when offline). Large libraries in vendor/ are cache-first.
+// Bump VERSION when files are added/removed or a vendor library changes.
+const VERSION = 'scan-v4';
 const ASSETS = [
   './',
   'index.html',
@@ -42,13 +43,25 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith((async () => {
     const cache = await caches.open(VERSION);
-    const cached = await cache.match(req, { ignoreSearch: true });
-    if (cached && req.url.includes('/vendor/')) return cached;
-    const network = fetch(req).then((res) => {
+    if (req.url.includes('/vendor/')) {
+      const hit = await cache.match(req, { ignoreSearch: true });
+      if (hit) return hit;
+      const res = await fetch(req);
       if (res.ok) cache.put(req, res.clone());
       return res;
-    }).catch(() => cached);
-    if (cached) { e.waitUntil(network); return cached; }
-    return network;
+    }
+    try {
+      // give the network a few seconds, then fall back to the cached copy
+      const res = await Promise.race([
+        fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000)),
+      ]);
+      if (res.ok) cache.put(req, res.clone());
+      return res;
+    } catch (_) {
+      const hit = await cache.match(req, { ignoreSearch: true });
+      if (hit) return hit;
+      throw _;
+    }
   })());
 });
