@@ -1,7 +1,9 @@
 import {
-  loadCV, fileToCanvas, blobToCanvas, canvasToBlob, detectQuad, fullQuad, orderQuad, processPage, CARD_MM,
+  loadCV, fileToCanvas, blobToCanvas, canvasToBlob, detectQuad, fullQuad, orderQuad, processPage,
+  normalizeFilter, CARD_MM,
 } from './scan.js';
 import { buildPdf, MM } from './pdf.js';
+import { isPdf, openPdf, renderPdfPage, buildMergedPdf } from './pdftools.js';
 import * as store from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -12,14 +14,13 @@ const CC_Y1 = (A4.h - (CARD_MM.h * 2 + CC_GAP)) / 2;
 const CC_Y2 = CC_Y1 + CARD_MM.h + CC_GAP;
 
 const FILTERS = [
-  ['doc', 'Documento'],
   ['auto', 'Melhorado'],
-  ['gray', 'Cinzento'],
-  ['bw', 'P&B'],
+  ['gray', 'P&B'],
   ['original', 'Original'],
 ];
 const SIDE_LABEL = { front: 'Frente', back: 'Verso' };
 
+// pages: the document (scans, images and PDF pages, in order). front/back: the CC sides.
 const state = { mode: 'doc', pages: [], front: null, back: null };
 let pendingTarget = 'doc';
 
@@ -34,6 +35,7 @@ const nextFrame = () => new Promise((r) => {
   setTimeout(go, 60);
 });
 const isTouch = matchMedia('(pointer: coarse)').matches;
+const isPdfPage = (p) => p.type === 'pdf';
 
 const urls = new Map();
 function urlFor(p) {
@@ -58,7 +60,7 @@ function toast(msg) {
   t.textContent = msg;
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 3400);
 }
 
 function stamp() {
@@ -68,6 +70,7 @@ function stamp() {
 }
 
 const safe = async (fn) => { try { return await fn(); } catch (e) { console.warn(e); return undefined; } };
+const errMsg = (e) => (e && e.message) || String(e);
 
 // ---------------- modal ----------------
 
@@ -144,6 +147,7 @@ function showView(mode, push = true) {
   if (push && mode === 'cc') history.pushState({ view: 'cc' }, '', '#cc');
   render();
   window.scrollTo(0, 0);
+  if (mode === 'doc') fitTagline();
 }
 
 function renderPages() {
@@ -151,6 +155,7 @@ function renderPages() {
   el.innerHTML = '';
   const n = state.pages.length;
   $('#doc-section').hidden = n === 0;
+  document.body.classList.toggle('has-doc', n > 0);
   $('#doc-count').textContent = n;
   state.pages.forEach((p, i) => {
     const b = document.createElement('button');
@@ -158,10 +163,16 @@ function renderPages() {
     const img = document.createElement('img');
     img.alt = `Página ${i + 1}`;
     img.src = urlFor(p);
-    const n = document.createElement('span');
-    n.className = 'num';
-    n.textContent = i + 1;
-    b.append(img, n);
+    const num = document.createElement('span');
+    num.className = 'num';
+    num.textContent = i + 1;
+    b.append(img, num);
+    if (isPdfPage(p)) {
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = 'PDF';
+      b.appendChild(tag);
+    }
     b.onclick = () => pageMenu(p);
     el.appendChild(b);
   });
@@ -188,6 +199,7 @@ function renderCC() {
   const has = !!(state.front || state.back);
   $('#cc-export').disabled = !has;
   $('#cc-clear').disabled = !has;
+  $('#cc-to-doc').disabled = !has;
 }
 
 function layoutA4() {
@@ -201,22 +213,37 @@ function layoutA4() {
   }
 }
 
-// ---------------- adding images ----------------
+// The tagline sits under "SCAN." and is sized to exactly its width, on one line.
+function fitTagline() {
+  const logo = $('#logo-text');
+  const tag = $('#tagline');
+  if (!logo || !tag || $('#home-view').hidden) return;
+  tag.style.fontSize = '16px';
+  const lw = logo.getBoundingClientRect().width;
+  const tw = tag.scrollWidth;
+  if (!lw || !tw) return;
+  tag.style.fontSize = `${Math.max(7, Math.min(22, (16 * lw) / tw))}px`;
+}
 
+// ---------------- adding files ----------------
+
+// kind: 'camera' | 'import' (scan photos) | 'merge' (PDFs and images, added as they are)
 function pick(kind, target) {
   pendingTarget = target;
-  (kind === 'camera' ? $('#in-camera') : $('#in-import')).click();
+  ({ camera: $('#in-camera'), import: $('#in-import'), merge: $('#in-merge') })[kind].click();
 }
 
 async function onFiles(e) {
   const files = [...e.target.files];
-  const fromCamera = e.target.id === 'in-camera';
+  const id = e.target.id;
   e.target.value = '';
-  if (files.length) await addFiles(files, pendingTarget, fromCamera);
+  if (!files.length) return;
+  if (id === 'in-merge') await mergeFiles(files);
+  else await addFiles(files, pendingTarget, id === 'in-camera');
 }
 
 async function getCV() {
-  busy('A preparar a deteção…');
+  busy('A preparar…');
   try {
     // returns { cv }: the OpenCV module is "thenable", returning it bare from an
     // async function would make the promise never settle
@@ -229,7 +256,18 @@ async function getCV() {
   }
 }
 
+function safeDetect(cv, src) {
+  try { return detectQuad(cv, src); } catch (e) { console.error(e); return null; }
+}
+
 async function addFiles(files, target, fromCamera) {
+  const pdfs = files.filter(isPdf);
+  if (pdfs.length) {
+    // a PDF chosen in "Importar" goes to the document as-is
+    await mergeFiles(pdfs);
+    files = files.filter((f) => !isPdf(f));
+    if (!files.length) return;
+  }
   let cv;
   try { ({ cv } = await getCV()); } catch (_) { return; }
   try {
@@ -238,17 +276,19 @@ async function addFiles(files, target, fromCamera) {
         busy('A detetar cantos…');
         await nextFrame();
         const src = await fileToCanvas(files[0]);
-        const quad = detectQuad(cv, src) || fullQuad(src);
+        const found = safeDetect(cv, src);
         busy(false);
-        const res = await openEditor(cv, { src, quad, filter: 'doc', rotation: 0, card: false, allowAnother: fromCamera });
+        const res = await openEditor(cv, {
+          src, quad: found || fullQuad(src), detected: !!found, filter: 'auto', rotation: 0, contrast: 0, card: false, allowAnother: fromCamera,
+        });
         if (res) await savePage(cv, { kind: 'doc', src, ...res });
       } else {
         for (let i = 0; i < files.length; i++) {
           busy(`A processar ${i + 1} de ${files.length}…`);
           await nextFrame();
           const src = await fileToCanvas(files[i]);
-          const quad = detectQuad(cv, src) || fullQuad(src);
-          await savePage(cv, { kind: 'doc', src, quad, filter: 'doc', rotation: 0 });
+          const quad = safeDetect(cv, src) || fullQuad(src);
+          await savePage(cv, { kind: 'doc', src, quad, filter: 'auto', rotation: 0, contrast: 0 });
         }
         toast(`${files.length} páginas adicionadas. Toca numa para ajustar.`);
       }
@@ -259,35 +299,90 @@ async function addFiles(files, target, fromCamera) {
         busy('A detetar o cartão…');
         await nextFrame();
         const src = await fileToCanvas(files[i]);
-        const quad = detectQuad(cv, src) || fullQuad(src);
+        const found = safeDetect(cv, src);
         if (sides.length === 1) {
           busy(false);
-          const res = await openEditor(cv, { src, quad, filter: 'auto', rotation: 0, card: true, side: sides[i] });
+          const res = await openEditor(cv, {
+            src, quad: found || fullQuad(src), detected: !!found, filter: 'auto', rotation: 0, contrast: 0, card: true, side: sides[i],
+          });
           if (res) await savePage(cv, { kind: sides[i], src, ...res });
         } else {
-          await savePage(cv, { kind: sides[i], src, quad, filter: 'auto', rotation: 0 });
+          await savePage(cv, { kind: sides[i], src, quad: found || fullQuad(src), filter: 'auto', rotation: 0, contrast: 0 });
         }
       }
     }
   } catch (err) {
     console.error(err);
-    toast(`Erro: ${err.message || err}`);
+    toast(`Erro: ${errMsg(err)}`);
   } finally {
     busy(false);
   }
 }
 
-async function savePage(cv, { kind, src, srcBlob, quad, filter, rotation, id }) {
+// "Juntar": PDFs keep their original pages; images are added as they are (editable later).
+async function mergeFiles(files) {
+  let added = 0;
+  try {
+    for (const file of files) {
+      if (isPdf(file)) {
+        added += await addPdf(file);
+      } else {
+        const { cv } = await getCV();
+        busy('A juntar…');
+        await nextFrame();
+        const src = await fileToCanvas(file);
+        await savePage(cv, { kind: 'doc', src, quad: fullQuad(src), filter: 'original', rotation: 0, contrast: 0, silent: true });
+        added++;
+      }
+    }
+  } catch (err) {
+    console.error(err);
+    toast(`Erro: ${errMsg(err)}`);
+  } finally {
+    busy(false);
+    render();
+  }
+  if (added) toast(`${added} página${added > 1 ? 's' : ''} juntada${added > 1 ? 's' : ''} ao documento.`);
+  if (state.mode !== 'doc') showView('doc', false);
+}
+
+async function addPdf(file) {
+  busy('A abrir o PDF…');
+  await nextFrame();
+  const doc = await openPdf(file);
+  const fileId = uid();
+  await safe(() => store.putFile(fileId, file));
+  let n = 0;
+  try {
+    for (let i = 0; i < doc.numPages; i++) {
+      busy(`A ler página ${i + 1} de ${doc.numPages}…`);
+      const { canvas, ptW, ptH } = await renderPdfPage(doc, i, 700);
+      const out = await canvasToBlob(canvas, 0.85);
+      const page = { id: uid(), kind: 'doc', type: 'pdf', fileId, pageIndex: i, name: file.name, out, w: ptW, h: ptH };
+      state.pages.push(page);
+      await safe(() => store.putPage(page));
+      n++;
+    }
+  } finally {
+    doc.destroy();
+    saveOrder();
+  }
+  return n;
+}
+
+async function savePage(cv, { kind, src, srcBlob, quad, filter, rotation, contrast = 0, id, silent, maxSide = 2480 }) {
   busy('A guardar…');
   await nextFrame();
   const card = kind !== 'doc';
-  const outCanvas = processPage(cv, src, { quad, filter, rotation, card });
+  filter = normalizeFilter(filter);
+  const outCanvas = processPage(cv, src, { quad, filter, rotation, card, contrast }, maxSide);
   const out = await canvasToBlob(outCanvas, 0.92);
   const page = {
     id: id || uid(),
     kind,
+    type: 'image',
     src: srcBlob || (await canvasToBlob(src, 0.9)),
-    quad, filter, rotation,
+    quad, filter, rotation, contrast,
     out, w: outCanvas.width, h: outCanvas.height,
   };
   dropUrl(page.id);
@@ -302,8 +397,7 @@ async function savePage(cv, { kind, src, srcBlob, quad, filter, rotation, id }) 
   }
   const ok = await safe(() => store.putPage(page).then(() => true));
   if (!ok) console.warn('Não foi possível guardar localmente');
-  busy(false);
-  render();
+  if (!silent) { busy(false); render(); }
   return page;
 }
 
@@ -314,7 +408,8 @@ async function editPage(p) {
   const src = await blobToCanvas(p.src);
   busy(false);
   const res = await openEditor(cv, {
-    src, quad: p.quad, filter: p.filter, rotation: p.rotation, card: p.kind !== 'doc', side: p.kind,
+    src, quad: p.quad, detected: true, filter: normalizeFilter(p.filter), rotation: p.rotation || 0,
+    contrast: p.contrast || 0, card: p.kind !== 'doc', side: p.kind,
   });
   if (res) await savePage(cv, { kind: p.kind, src, srcBlob: p.src, id: p.id, ...res });
 }
@@ -325,17 +420,19 @@ function removePage(p) {
   if (p.kind === 'doc') {
     state.pages = state.pages.filter((x) => x.id !== p.id);
     saveOrder();
+    // drop the stored PDF once none of its pages is left
+    if (isPdfPage(p) && !state.pages.some((x) => x.fileId === p.fileId)) safe(() => store.deleteFile(p.fileId));
   } else {
     state[p.kind] = null;
   }
   render();
 }
 
-function movePage(p, delta) {
+function movePage(p, to) {
   const i = state.pages.indexOf(p);
-  const j = i + delta;
-  if (i < 0 || j < 0 || j >= state.pages.length) return;
-  [state.pages[i], state.pages[j]] = [state.pages[j], state.pages[i]];
+  if (i < 0 || to < 0 || to >= state.pages.length || to === i) return;
+  state.pages.splice(i, 1);
+  state.pages.splice(to, 0, p);
   saveOrder();
   render();
 }
@@ -343,13 +440,15 @@ function movePage(p, delta) {
 function pageMenu(p) {
   const i = state.pages.indexOf(p);
   const n = state.pages.length;
+  const subtitle = isPdfPage(p) ? `${p.name || 'PDF'} · página ${p.pageIndex + 1}` : undefined;
   choose(`Página ${i + 1} de ${n}`, [
-    { label: 'Editar (cantos e filtro)', action: () => editPage(p) },
-    i > 0 && { label: '← Mover para antes', action: () => movePage(p, -1) },
-    i < n - 1 && { label: 'Mover para depois →', action: () => movePage(p, 1) },
-    i > 0 && { label: 'Mover para o início', action: () => { state.pages.splice(i, 1); state.pages.unshift(p); saveOrder(); render(); } },
+    !isPdfPage(p) && { label: 'Editar (cantos, filtro, rotação)', action: () => editPage(p) },
+    i > 0 && { label: '← Mover para antes', action: () => movePage(p, i - 1) },
+    i < n - 1 && { label: 'Mover para depois →', action: () => movePage(p, i + 1) },
+    i > 1 && { label: 'Mover para o início', action: () => movePage(p, 0) },
+    i < n - 2 && { label: 'Mover para o fim', action: () => movePage(p, n - 1) },
     { label: 'Apagar página', danger: true, action: () => removePage(p) },
-  ]);
+  ], subtitle);
 }
 
 function slotMenu(side) {
@@ -358,11 +457,11 @@ function slotMenu(side) {
   if (!p) {
     choose(label, [
       { label: 'Tirar foto', action: () => pick('camera', side) },
-      { label: 'Importar imagem', action: () => pick('import', side) },
+      { label: 'Carregar imagem', action: () => pick('import', side) },
     ]);
   } else {
     choose(label, [
-      { label: 'Editar (cantos e filtro)', action: () => editPage(p) },
+      { label: 'Editar (cantos, filtro, rotação)', action: () => editPage(p) },
       { label: 'Substituir com foto', action: () => pick('camera', side) },
       { label: 'Substituir com imagem', action: () => pick('import', side) },
       { label: 'Remover', danger: true, action: () => removePage(p) },
@@ -370,6 +469,25 @@ function slotMenu(side) {
   }
 }
 
+// Puts the CC sheet (A4, real size) into the document as a page.
+async function ccToDoc() {
+  let cv;
+  try { ({ cv } = await getCV()); } catch (_) { return; }
+  busy('A juntar ao documento…');
+  await nextFrame();
+  try {
+    const sheet = await blobToCanvas(await buildCcJpeg({ quality: 'high' }));
+    await savePage(cv, { kind: 'doc', src: sheet, quad: fullQuad(sheet), filter: 'original', rotation: 0, contrast: 0, maxSide: 3508 });
+    showView('doc', false);
+    history.replaceState({ view: 'doc' }, '', location.pathname + location.search);
+    toast('Cartão de Cidadão juntado ao documento. Exporta em A4 para manter o tamanho real.');
+  } catch (err) {
+    console.error(err);
+    toast(`Erro: ${errMsg(err)}`);
+  } finally {
+    busy(false);
+  }
+}
 
 // ---------------- editor ----------------
 
@@ -381,7 +499,7 @@ function drawRegion(ctx, src, sx, sy, sw, sh, dw, dh) {
   ctx.drawImage(src, x0, y0, x1 - x0, y1 - y0, (x0 - sx) * kx, (y0 - sy) * ky, (x1 - x0) * kx, (y1 - y0) * ky);
 }
 
-function openEditor(cv, { src, quad, filter, rotation, card, allowAnother, side }) {
+function openEditor(cv, { src, quad, detected, filter, rotation, contrast, card, allowAnother, side }) {
   return new Promise((resolve) => {
     const ed = $('#editor');
     const stage = $('#ed-stage');
@@ -391,17 +509,21 @@ function openEditor(cv, { src, quad, filter, rotation, card, allowAnother, side 
     const loupe = $('#ed-loupe');
     const result = $('#ed-result');
     const spin = $('#ed-spin');
+    const slider = $('#ed-contrast');
+    const sliderVal = $('#ed-contrast-val');
     const W = src.width, H = src.height;
-    const NS = 'http://www.w3.org/2000/svg';
 
     let q = quad.map((p) => ({ ...p }));
-    let f = filter;
+    let f = normalizeFilter(filter);
     let rot = rotation || 0;
+    let con = contrast || 0;
     let step = 'crop';
     let scale = 1;
     let active = -1;
     let off = { x: 0, y: 0 };
     let previewToken = 0;
+    let anim = 0;
+    let sliderTimer = 0;
 
     ed.hidden = false;
     document.body.classList.add('noscroll');
@@ -432,6 +554,26 @@ function openEditor(cv, { src, quad, filter, rotation, card, allowAnother, side 
         q.map((p, i) => `<circle class="handle${i === active ? ' active' : ''}" cx="${p.x}" cy="${p.y}" r="${rr}"/>`).join('');
     }
 
+    // slide the corners to a new position so a change is visible
+    let animId = 0;
+    function animateTo(target) {
+      cancelAnimationFrame(anim);
+      const id = ++animId;
+      const from = q.map((p) => ({ ...p }));
+      const t0 = performance.now();
+      const land = () => { if (id === animId) { animId++; q = target.map((p) => ({ ...p })); drawQuad(); } };
+      const tick = (now) => {
+        if (id !== animId) return;
+        const t = Math.min(1, (now - t0) / 280);
+        const e = 1 - (1 - t) ** 3;
+        q = from.map((p, i) => ({ x: p.x + (target[i].x - p.x) * e, y: p.y + (target[i].y - p.y) * e }));
+        drawQuad();
+        if (t < 1) anim = requestAnimationFrame(tick); else land();
+      };
+      anim = requestAnimationFrame(tick);
+      setTimeout(land, 400); // rAF can be paused (hidden tab): make sure the corners land
+    }
+
     function toSrc(e) {
       const r = svg.getBoundingClientRect();
       return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale };
@@ -457,14 +599,14 @@ function openEditor(cv, { src, quad, filter, rotation, card, allowAnother, side 
       ctx.beginPath();
       q.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
       ctx.closePath();
-      ctx.lineWidth = 2 / (scale * z);
-      ctx.strokeStyle = '#3b82f6';
+      ctx.lineWidth = 2.5 / (scale * z);
+      ctx.strokeStyle = '#FFD23F';
       ctx.stroke();
       ctx.restore();
       ctx.save();
       ctx.scale(dpr, dpr);
       ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(L / 2 - 8, L / 2); ctx.lineTo(L / 2 + 8, L / 2);
       ctx.moveTo(L / 2, L / 2 - 8); ctx.lineTo(L / 2, L / 2 + 8);
@@ -486,6 +628,8 @@ function openEditor(cv, { src, quad, filter, rotation, card, allowAnother, side 
 
     function onDown(e) {
       if (step !== 'crop') return;
+      cancelAnimationFrame(anim);
+      animId++;
       const p = toSrc(e);
       let best = -1, bd = Infinity;
       q.forEach((c, i) => {
@@ -530,13 +674,18 @@ function openEditor(cv, { src, quad, filter, rotation, card, allowAnother, side 
       }
     }
 
+    function showContrast() {
+      slider.value = String(con);
+      sliderVal.textContent = con > 0 ? `+${con}` : String(con);
+    }
+
     async function preview() {
       const token = ++previewToken;
       spin.hidden = false;
       await nextFrame();
       if (token !== previewToken) return;
       try {
-        const out = processPage(cv, src, { quad: q, filter: f, rotation: rot, card }, 1400);
+        const out = processPage(cv, src, { quad: q, filter: f, rotation: rot, card, contrast: con }, 1400);
         if (token !== previewToken) return;
         result.width = out.width;
         result.height = out.height;
@@ -561,14 +710,14 @@ function openEditor(cv, { src, quad, filter, rotation, card, allowAnother, side 
       $('#ed-left').textContent = crop ? 'Cancelar' : 'Voltar';
       $('#ed-right').textContent = crop ? 'Seguinte' : 'Guardar';
       const prefix = card ? `${SIDE_LABEL[side] || 'Cartão'} · ` : '';
-      $('#ed-title').textContent = prefix + (crop ? 'Ajustar cantos' : 'Filtro');
-      $('#ed-rotl').hidden = card;
-      $('#ed-rotr').textContent = card ? 'Rodar 180°' : 'Rodar ⟳';
+      $('#ed-title').textContent = prefix + (crop ? 'Ajustar cantos' : 'Ajustes');
       $('#ed-another').hidden = crop || !allowAnother;
-      if (crop) { spin.hidden = true; layout(); } else { renderFilters(); preview(); }
+      if (crop) { spin.hidden = true; layout(); } else { renderFilters(); showContrast(); preview(); }
     }
 
     function finish(value) {
+      cancelAnimationFrame(anim);
+      clearTimeout(sliderTimer);
       ed.hidden = true;
       document.body.classList.remove('noscroll');
       stage.removeEventListener('pointerdown', onDown);
@@ -577,7 +726,8 @@ function openEditor(cv, { src, quad, filter, rotation, card, allowAnother, side 
       stage.removeEventListener('pointercancel', onUp);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onKey);
-      for (const id of ['ed-left', 'ed-right', 'ed-auto', 'ed-full', 'ed-rotl', 'ed-rotr', 'ed-another']) $(`#${id}`).onclick = null;
+      for (const id of ['ed-left', 'ed-right', 'ed-auto', 'ed-full', 'ed-rotl', 'ed-rotr', 'ed-another', 'ed-contrast-reset']) $(`#${id}`).onclick = null;
+      slider.oninput = null;
       svg.innerHTML = '';
       previewToken++;
       resolve(value);
@@ -585,9 +735,11 @@ function openEditor(cv, { src, quad, filter, rotation, card, allowAnother, side 
 
     const onResize = () => { if (step === 'crop') layout(); };
     const onKey = (e) => {
+      if (e.target === slider) return;
       if (e.key === 'Escape') $('#ed-left').click();
       else if (e.key === 'Enter') $('#ed-right').click();
     };
+    const result_ = () => ({ quad: q, filter: f, rotation: rot, contrast: con });
 
     stage.addEventListener('pointerdown', onDown);
     stage.addEventListener('pointermove', onMove);
@@ -598,29 +750,52 @@ function openEditor(cv, { src, quad, filter, rotation, card, allowAnother, side 
 
     $('#ed-left').onclick = () => (step === 'crop' ? finish(null) : setStep('crop'));
     $('#ed-right').onclick = () => {
-      if (step === 'crop') { q = orderQuad(q); setStep('filter'); } else finish({ quad: q, filter: f, rotation: rot });
+      if (step === 'crop') { cancelAnimationFrame(anim); q = orderQuad(q); setStep('filter'); } else finish(result_());
     };
     $('#ed-auto').onclick = () => {
-      const d = detectQuad(cv, src);
-      if (d) { q = d; drawQuad(); } else toast('Não encontrei os cantos. Ajusta-os à mão.');
+      const d = safeDetect(cv, src);
+      if (!d) { toast('Não encontrei os cantos nesta foto. Arrasta-os à mão.'); return; }
+      const moved = d.some((p, i) => Math.hypot(p.x - q[i].x, p.y - q[i].y) * scale > 3);
+      animateTo(d);
+      toast(moved ? 'Cantos detetados.' : 'Os cantos já estão na posição detetada.');
     };
-    $('#ed-full').onclick = () => { q = fullQuad(src); drawQuad(); };
+    $('#ed-full').onclick = () => animateTo(fullQuad(src));
     $('#ed-rotl').onclick = () => { rot = (rot + 3) % 4; preview(); };
-    $('#ed-rotr').onclick = () => { rot = (rot + (card ? 2 : 1)) % 4; preview(); };
+    $('#ed-rotr').onclick = () => { rot = (rot + 1) % 4; preview(); };
+    slider.oninput = () => {
+      con = Number(slider.value);
+      showContrast();
+      clearTimeout(sliderTimer);
+      sliderTimer = setTimeout(preview, 120);
+    };
+    $('#ed-contrast-reset').onclick = () => { con = 0; showContrast(); preview(); };
     $('#ed-another').onclick = () => {
       // open the camera inside the tap (user gesture), then save this page
       pendingTarget = 'doc';
       $('#in-camera').click();
-      finish({ quad: q, filter: f, rotation: rot });
+      finish(result_());
     };
 
     setStep('crop');
+    if (!detected) setTimeout(() => toast('Não encontrei os cantos automaticamente. Arrasta-os até aos cantos do documento.'), 300);
   });
 }
 
 // ---------------- export ----------------
 
 async function jpegData(page, quality) {
+  if (isPdfPage(page)) {
+    const blob = await store.getFile(page.fileId);
+    if (!blob) throw new Error('O PDF original desta página já não está guardado.');
+    const doc = await openPdf(blob);
+    try {
+      const { canvas } = await renderPdfPage(doc, page.pageIndex, quality === 'high' ? 2200 : 1500);
+      const b = await canvasToBlob(canvas, quality === 'high' ? 0.9 : 0.72);
+      return { data: new Uint8Array(await b.arrayBuffer()), pxW: canvas.width, pxH: canvas.height };
+    } finally {
+      doc.destroy();
+    }
+  }
   if (quality === 'high') {
     return { data: new Uint8Array(await page.out.arrayBuffer()), pxW: page.w, pxH: page.h };
   }
@@ -631,8 +806,18 @@ async function jpegData(page, quality) {
 }
 
 async function buildDocPdf({ pageSize, quality }) {
-  const pages = [];
+  const items = [];
+  const bytesCache = new Map();
   for (const p of state.pages) {
+    if (isPdfPage(p)) {
+      if (!bytesCache.has(p.fileId)) {
+        const blob = await store.getFile(p.fileId);
+        if (!blob) throw new Error(`O PDF "${p.name || ''}" já não está guardado. Junta-o outra vez.`);
+        bytesCache.set(p.fileId, new Uint8Array(await blob.arrayBuffer()));
+      }
+      items.push({ type: 'pdf', key: p.fileId, bytes: bytesCache.get(p.fileId), index: p.pageIndex });
+      continue;
+    }
     const img = await jpegData(p, quality);
     let pw, ph, x, y, w, h;
     if (pageSize === 'a4') {
@@ -646,9 +831,9 @@ async function buildDocPdf({ pageSize, quality }) {
       if (img.pxW <= img.pxH) { pw = A4.w; ph = (A4.w * img.pxH) / img.pxW; } else { ph = A4.w; pw = (A4.w * img.pxW) / img.pxH; }
       x = 0; y = 0; w = pw; h = ph;
     }
-    pages.push({ w: pw * MM, h: ph * MM, images: [{ ...img, x: x * MM, y: y * MM, w: w * MM, h: h * MM }] });
+    items.push({ type: 'image', data: img.data, pageW: pw * MM, pageH: ph * MM, x: x * MM, y: y * MM, w: w * MM, h: h * MM });
   }
-  return buildPdf(pages);
+  return buildMergedPdf(items);
 }
 
 async function buildCcPdf({ quality }) {
@@ -692,6 +877,7 @@ async function doExport(opts) {
         files.push(new File([await buildDocPdf(opts)], `scan_${t}.pdf`, { type: 'application/pdf' }));
       } else {
         for (let i = 0; i < state.pages.length; i++) {
+          busy(`A gerar ${i + 1} de ${state.pages.length}…`);
           const { data } = await jpegData(state.pages[i], opts.quality);
           const name = state.pages.length > 1 ? `scan_${t}_${String(i + 1).padStart(2, '0')}.jpg` : `scan_${t}.jpg`;
           files.push(new File([data], name, { type: 'image/jpeg' }));
@@ -707,7 +893,7 @@ async function doExport(opts) {
   } catch (err) {
     console.error(err);
     busy(false);
-    toast(`Erro ao exportar: ${err.message || err}`);
+    toast(`Erro ao exportar: ${errMsg(err)}`);
   }
 }
 
@@ -773,7 +959,8 @@ function openExport() {
   const doc = state.mode === 'doc';
   if (doc && !state.pages.length) return toast('Adiciona pelo menos uma página.');
   if (!doc && !state.front && !state.back) return toast('Adiciona a frente e o verso.');
-  const saved = JSON.parse(localStorageGet('exportOpts') || '{}');
+  let saved = {};
+  try { saved = JSON.parse(localStorageGet('exportOpts') || '{}'); } catch (_) { /* ignore */ }
   openModal((box, close) => {
     const h = document.createElement('h3');
     h.textContent = doc ? `Exportar ${state.pages.length} página${state.pages.length > 1 ? 's' : ''}` : 'Exportar Cartão de Cidadão';
@@ -790,6 +977,11 @@ function openExport() {
       const sync = () => { size.style.opacity = segValue(fmt) === 'pdf' ? 1 : 0.4; };
       fmt.addEventListener('change', sync);
       sync();
+      if (state.pages.some(isPdfPage)) {
+        const p = document.createElement('p');
+        p.textContent = 'As páginas de PDFs juntados mantêm o tamanho e a qualidade originais.';
+        box.appendChild(p);
+      }
     }
     const q = segField(box, 'Qualidade', 'quality', [['high', 'Alta'], ['compact', 'Compacta']], saved.quality || 'high');
     const sp = document.createElement('div');
@@ -821,8 +1013,6 @@ function clearAll() {
   ], 'Esta ação não pode ser desfeita.');
 }
 
-// ---------------- init ----------------
-
 // ---------------- install guide ----------------
 
 const isStandalone = () =>
@@ -838,6 +1028,15 @@ function detectOS() {
 }
 
 function setupInstall() {
+  const toggle = $('#install-toggle');
+  const panel = $('#install-panel');
+  toggle.onclick = () => {
+    const open = panel.hidden;
+    panel.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    if (open) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
   const tabs = document.querySelectorAll('.os-tabs button');
   const select = (os) => {
     tabs.forEach((b) => b.classList.toggle('active', b.dataset.os === os));
@@ -876,9 +1075,11 @@ async function init() {
   // home
   $('#tile-scan').onclick = () => pick('camera', 'doc');
   $('#tile-import').onclick = () => pick('import', 'doc');
+  $('#tile-merge').onclick = () => pick('merge', 'doc');
   $('#tile-cc').onclick = () => showView('cc');
   $('#doc-add-cam').onclick = () => pick('camera', 'doc');
   $('#doc-add-file').onclick = () => pick('import', 'doc');
+  $('#doc-add-merge').onclick = () => pick('merge', 'doc');
   $('#doc-export').onclick = openExport;
   $('#doc-clear').onclick = clearAll;
 
@@ -886,6 +1087,7 @@ async function init() {
   $('#cc-back').onclick = () => (history.state?.view === 'cc' ? history.back() : showView('doc', false));
   $('#cc-export').onclick = openExport;
   $('#cc-clear').onclick = clearAll;
+  $('#cc-to-doc').onclick = ccToDoc;
   $('#slot-front').onclick = () => slotMenu('front');
   $('#slot-back').onclick = () => slotMenu('back');
   document.querySelectorAll('.side-btns button').forEach((b) => {
@@ -898,23 +1100,28 @@ async function init() {
 
   $('#in-camera').onchange = onFiles;
   $('#in-import').onchange = onFiles;
-  $('#version').textContent = 'v2';
+  $('#in-merge').onchange = onFiles;
 
-  // drag & drop on desktop
+  // drag & drop on desktop: PDFs are merged, images are scanned
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => {
     e.preventDefault();
-    const files = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith('image/'));
+    const files = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith('image/') || isPdf(f));
     if (!files.length) return;
-    const target = state.mode === 'doc' ? 'doc' : (!state.front ? 'front' : !state.back ? 'back' : 'front');
-    addFiles(files, target, false);
+    if (state.mode === 'doc') return addFiles(files, 'doc', false);
+    const imgs = files.filter((f) => !isPdf(f));
+    if (imgs.length) addFiles(imgs, !state.front ? 'front' : !state.back ? 'back' : 'front', false);
   });
+
+  window.addEventListener('resize', fitTagline);
+  if (document.fonts) document.fonts.ready.then(fitTagline);
 
   await restore();
   const wantCC = state.mode === 'cc' || location.hash === '#cc';
   state.mode = 'doc';
   history.replaceState({ view: 'doc' }, '', location.pathname + location.search);
   if (wantCC) showView('cc'); else render();
+  fitTagline();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));

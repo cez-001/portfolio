@@ -6,46 +6,54 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#FFF4DA">
+<meta name="application-name" content="Scan.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Scan">
+<meta name="apple-mobile-web-app-title" content="Scan.">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="icon" href="icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="64x64" href="icons/favicon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="vendor/fonts/archivo-black.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
-<title>Scan</title>
+<title>Scan.</title>
 </head>
 <body>
 
 <!-- ================= HOME ================= -->
 <div id="home-view" class="view">
   <header class="hero">
-    <h1 class="logo">SCAN<span class="logo-dot">.</span></h1>
-    <span class="sticker">100% local</span>
-    <p class="tagline">Documentos e Cartão de Cidadão em PDF ou JPEG. Sem contas, sem nuvem.</p>
+    <div class="brand">
+      <h1 class="logo"><span id="logo-text">SCAN<span class="logo-dot">.</span></span></h1>
+      <p class="tagline" id="tagline">Digitaliza documentos. Sem contas, sem nuvem. 100% local.</p>
+    </div>
   </header>
 
   <nav class="tiles" aria-label="Ações principais">
-    <button id="tile-scan" class="tile tile-main c-yellow">
+    <button id="tile-scan" class="tile c-yellow">
       <span class="tile-icon">
         <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 16h8l4-6h8l4 6h8v22H8z" fill="#fff" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/><circle cx="24" cy="26" r="7" fill="#FF8FB1" stroke="currentColor" stroke-width="3.5"/></svg>
       </span>
       <span class="tile-text"><b>Digitalizar</b><small>Abre a câmara</small></span>
-      <span class="tile-arrow" aria-hidden="true">→</span>
     </button>
     <button id="tile-import" class="tile c-pink">
       <span class="tile-icon">
         <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="9" width="34" height="30" rx="3" fill="#fff" stroke="currentColor" stroke-width="3.5"/><path d="M11 35l9-11 6 7 4-4 7 8z" fill="#74C7EC" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><circle cx="17" cy="18" r="3.5" fill="#FFD23F" stroke="currentColor" stroke-width="3"/></svg>
       </span>
-      <span class="tile-text"><b>Importar</b><small>Fotos ou imagens</small></span>
+      <span class="tile-text"><b>Importar</b><small>Fotos da fototeca</small></span>
+    </button>
+    <button id="tile-merge" class="tile c-green">
+      <span class="tile-icon">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="15" y="6" width="24" height="30" rx="2" fill="#C3A6FF" stroke="currentColor" stroke-width="3.5"/><rect x="9" y="12" width="24" height="30" rx="2" fill="#fff" stroke="currentColor" stroke-width="3.5"/><path d="M21 21v12M15 27h12" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>
+      </span>
+      <span class="tile-text"><b>Juntar</b><small>PDFs e imagens num só</small></span>
     </button>
     <button id="tile-cc" class="tile c-blue">
       <span class="tile-icon">
         <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="11" width="38" height="26" rx="4" fill="#fff" stroke="currentColor" stroke-width="3.5"/><circle cx="16" cy="22" r="4.5" fill="#B8F35D" stroke="currentColor" stroke-width="3"/><path d="M9 33c1.5-4 4-6 7-6s5.5 2 7 6" fill="none" stroke="currentColor" stroke-width="3"/><path d="M27 20h11M27 26h11M27 32h7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
       </span>
-      <span class="tile-text"><b>Cartão de Cidadão</b><small>Frente e verso, tamanho real</small></span>
+      <span class="tile-text"><b><span class="lbl-long">Cartão de Cidadão</span><span class="lbl-short">Cartão CC</span></b><small>Frente e verso, tamanho real</small></span>
     </button>
   </nav>
 
@@ -59,59 +67,65 @@
     <div class="panel-actions">
       <button id="doc-add-cam" class="nb-btn c-white">+ Foto</button>
       <button id="doc-add-file" class="nb-btn c-white">+ Imagem</button>
+      <button id="doc-add-merge" class="nb-btn c-white">+ PDF</button>
       <button id="doc-export" class="nb-btn c-green grow">Exportar ↓</button>
     </div>
   </section>
 
-  <section class="info">
-    <div class="card c-green">
-      <div class="card-icon">
+  <section class="foot-info">
+    <div class="callout">
+      <span class="callout-icon">
         <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="10" y="21" width="28" height="20" rx="3" fill="#fff" stroke="currentColor" stroke-width="3.5"/><path d="M16 21v-6a8 8 0 0 1 16 0v6" fill="none" stroke="currentColor" stroke-width="3.5"/><circle cx="24" cy="30" r="3" fill="currentColor"/><path d="M24 31v4" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>
+      </span>
+      <div class="callout-text">
+        <b>Os teus documentos não saem daqui</b>
+        <p>Tudo acontece no teu dispositivo. Nenhuma foto ou documento é enviado para um servidor.</p>
+        <p class="small">Funciona até sem internet. As páginas em curso ficam guardadas só neste dispositivo, até as apagares.</p>
       </div>
-      <h3>Os teus documentos não saem daqui</h3>
-      <p>Tudo acontece no teu dispositivo: deteção dos cantos, filtros e criação do PDF. Nenhuma foto ou documento é enviado para um servidor. Funciona até sem internet.</p>
-      <p class="small">As páginas em curso ficam guardadas só neste dispositivo, até as apagares.</p>
     </div>
-
-    <div class="card c-purple" id="install-card">
-      <div class="card-icon">
-        <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="14" y="5" width="20" height="38" rx="4" fill="#fff" stroke="currentColor" stroke-width="3.5"/><path d="M24 14v14M18 22l6 6 6-6" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 37h6" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>
-      </div>
-      <h3>Instala como app</h3>
-      <p id="installed-note" class="installed" hidden>✓ Já estás a usar a app instalada.</p>
-      <button id="install-btn" class="nb-btn c-yellow" hidden>Instalar agora</button>
-      <div class="os-tabs" role="tablist">
-        <button role="tab" data-os="ios">iPhone</button>
-        <button role="tab" data-os="android">Android</button>
-        <button role="tab" data-os="mac">Mac</button>
-        <button role="tab" data-os="pc">PC</button>
-      </div>
-      <ol class="steps" data-os="ios">
-        <li>Abre esta página no <b>Safari</b>.</li>
-        <li>Toca em <b>Partilhar</b> <span class="kbd">□↑</span> na barra de baixo.</li>
-        <li>Escolhe <b>Adicionar ao ecrã principal</b> e confirma.</li>
-        <li>Abre a app pelo ícone <b>uma vez com internet</b>. Depois funciona offline.</li>
-      </ol>
-      <ol class="steps" data-os="android" hidden>
-        <li>Abre esta página no <b>Chrome</b>.</li>
-        <li>Toca no menu <span class="kbd">⋮</span> no canto superior direito.</li>
-        <li>Escolhe <b>Instalar app</b> (ou <b>Adicionar ao ecrã principal</b>).</li>
-        <li>Abre a app pelo ícone <b>uma vez com internet</b>. Depois funciona offline.</li>
-      </ol>
-      <ol class="steps" data-os="mac" hidden>
-        <li><b>Safari:</b> menu <b>Ficheiro → Adicionar ao Dock</b>.</li>
-        <li><b>Chrome:</b> clica no ícone de instalar <span class="kbd">⊕</span> à direita da barra de endereço.</li>
-        <li>A app abre numa janela própria e fica no Dock e no Launchpad.</li>
-      </ol>
-      <ol class="steps" data-os="pc" hidden>
-        <li>Abre esta página no <b>Chrome</b> ou no <b>Edge</b>.</li>
-        <li>Clica no ícone de instalar <span class="kbd">⊕</span> à direita da barra de endereço.</li>
-        <li>Ou: menu <span class="kbd">⋮</span> → <b>Transmitir, guardar e partilhar → Instalar página como app</b> (no Edge: <b>Apps → Instalar este site como app</b>).</li>
-      </ol>
-    </div>
+    <button id="install-toggle" class="install-pill c-purple" aria-expanded="false" aria-controls="install-panel">
+      <span>Instala como app</span>
+      <span class="chev" aria-hidden="true">▾</span>
+      <span class="pill-icon" aria-hidden="true">
+        <svg viewBox="0 0 48 48"><rect x="14" y="5" width="20" height="38" rx="4" fill="#fff" stroke="currentColor" stroke-width="3.5"/><path d="M24 14v14M18 22l6 6 6-6" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 37h6" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>
+      </span>
+    </button>
   </section>
 
-  <footer class="foot">Feito para uso pessoal · <span id="version"></span></footer>
+  <div id="install-panel" class="install-panel c-purple" hidden>
+    <p id="installed-note" class="installed" hidden>✓ Já estás a usar a app instalada.</p>
+    <button id="install-btn" class="nb-btn c-yellow" hidden>Instalar agora</button>
+    <div class="os-tabs" role="tablist">
+      <button role="tab" data-os="ios">iPhone</button>
+      <button role="tab" data-os="android">Android</button>
+      <button role="tab" data-os="mac">Mac</button>
+      <button role="tab" data-os="pc">PC</button>
+    </div>
+    <ol class="steps" data-os="ios">
+      <li>Abre esta página no <b>Safari</b>.</li>
+      <li>Toca em <b>Partilhar</b> <span class="kbd">□↑</span> na barra de baixo.</li>
+      <li>Escolhe <b>Adicionar ao ecrã principal</b> e confirma.</li>
+      <li>Abre a app pelo ícone <b>uma vez com internet</b>. Depois funciona offline.</li>
+    </ol>
+    <ol class="steps" data-os="android" hidden>
+      <li>Abre esta página no <b>Chrome</b>.</li>
+      <li>Toca no menu <span class="kbd">⋮</span> no canto superior direito.</li>
+      <li>Escolhe <b>Instalar app</b> (ou <b>Adicionar ao ecrã principal</b>).</li>
+      <li>Abre a app pelo ícone <b>uma vez com internet</b>. Depois funciona offline.</li>
+    </ol>
+    <ol class="steps" data-os="mac" hidden>
+      <li><b>Safari:</b> menu <b>Ficheiro → Adicionar ao Dock</b>.</li>
+      <li><b>Chrome:</b> clica no ícone de instalar <span class="kbd">⊕</span> à direita da barra de endereço.</li>
+      <li>A app abre numa janela própria e fica no Dock e no Launchpad.</li>
+    </ol>
+    <ol class="steps" data-os="pc" hidden>
+      <li>Abre esta página no <b>Chrome</b> ou no <b>Edge</b>.</li>
+      <li>Clica no ícone de instalar <span class="kbd">⊕</span> à direita da barra de endereço.</li>
+      <li>Ou: menu <span class="kbd">⋮</span> → <b>Transmitir, guardar e partilhar → Instalar página como app</b> (no Edge: <b>Apps → Instalar este site como app</b>).</li>
+    </ol>
+  </div>
+
+  <footer class="foot">Vibe-coded pelo Carlos nas horas de almoço, para amigos e família &lt;3</footer>
 </div>
 
 <!-- ================= CARTÃO DE CIDADÃO ================= -->
@@ -147,6 +161,7 @@
       <p class="hint">Toca num cartão na folha para o editar. Fica com 85,6 × 54 mm, centrado numa folha A4: ao imprimir escolhe <b>tamanho real / 100%</b>, não “ajustar à página”.</p>
       <div class="panel-actions">
         <button id="cc-clear" class="nb-btn c-white">Limpar</button>
+        <button id="cc-to-doc" class="nb-btn c-white">+ Juntar ao documento</button>
         <button id="cc-export" class="nb-btn c-green grow">Exportar ↓</button>
       </div>
     </div>
@@ -155,6 +170,7 @@
 
 <input id="in-camera" type="file" accept="image/*" capture="environment" hidden>
 <input id="in-import" type="file" accept="image/*" multiple hidden>
+<input id="in-merge" type="file" accept="application/pdf,image/*" multiple hidden>
 
 <!-- ================= EDITOR ================= -->
 <div id="editor" class="editor" hidden>
@@ -178,9 +194,14 @@
   </div>
   <div id="ed-tools-filter" class="ed-tools col" hidden>
     <div id="ed-filters" class="chips"></div>
+    <div class="contrast">
+      <label for="ed-contrast">Contraste</label>
+      <input id="ed-contrast" type="range" min="-50" max="50" step="1" value="0">
+      <button id="ed-contrast-reset" class="contrast-val" title="Repor"><span id="ed-contrast-val">0</span></button>
+    </div>
     <div class="row">
-      <button id="ed-rotl" class="chip" aria-label="Rodar para a esquerda">⟲ Rodar</button>
-      <button id="ed-rotr" class="chip" aria-label="Rodar para a direita">Rodar ⟳</button>
+      <button id="ed-rotl" class="chip" aria-label="Rodar 90° para a esquerda">⟲ 90°</button>
+      <button id="ed-rotr" class="chip" aria-label="Rodar 90° para a direita">90° ⟳</button>
       <button id="ed-another" class="chip accent" hidden>Guardar + nova foto</button>
     </div>
   </div>

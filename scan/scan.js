@@ -97,15 +97,29 @@ function median(mat) {
   return 128;
 }
 
-export function detectQuad(cv, canvas) {
+// Reject degenerate shapes: every interior angle must look like a (perspective) corner.
+function plausibleQuad(pts) {
+  const q = orderQuad(pts);
+  for (let i = 0; i < 4; i++) {
+    const a = q[(i + 3) % 4], b = q[i], c = q[(i + 1) % 4];
+    const v1x = a.x - b.x, v1y = a.y - b.y, v2x = c.x - b.x, v2y = c.y - b.y;
+    const cos = (v1x * v2x + v1y * v2y) / (Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y) || 1);
+    const deg = (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
+    if (deg < 35 || deg > 145) return false;
+  }
+  return true;
+}
+
+function detectAt(cv, canvas, maxSide) {
   const W = canvas.width, H = canvas.height;
-  const scale = Math.min(1, 640 / Math.max(W, H));
+  const scale = Math.min(1, maxSide / Math.max(W, H));
   const small = document.createElement('canvas');
   small.width = Math.round(W * scale);
   small.height = Math.round(H * scale);
   small.getContext('2d').drawImage(canvas, 0, 0, small.width, small.height);
+  const sw = small.width, sh = small.height;
 
-  const area = small.width * small.height;
+  const area = sw * sh;
   const mats = [];
   const keep = (m) => { mats.push(m); return m; };
   let best = null;
@@ -117,7 +131,7 @@ export function detectQuad(cv, canvas) {
     for (let i = 0; i < contours.size(); i++) {
       const cnt = contours.get(i);
       const a = cv.contourArea(cnt);
-      if (a >= area * 0.1 && a <= area * 0.985) {
+      if (a >= area * 0.1 && a <= area * 0.97) {
         const hull = new cv.Mat();
         cv.convexHull(cnt, hull, false, true);
         const peri = cv.arcLength(hull, true);
@@ -125,8 +139,9 @@ export function detectQuad(cv, canvas) {
           const ap = new cv.Mat();
           cv.approxPolyDP(hull, ap, eps * peri, true);
           if (ap.rows === 4) {
+            const pts = matToPts(ap);
             const pa = Math.abs(cv.contourArea(ap));
-            if (!best || pa > best.area) best = { area: pa, pts: matToPts(ap) };
+            if (plausibleQuad(pts) && (!best || pa > best.area)) best = { area: pa, pts };
             ap.delete();
             break;
           }
@@ -139,27 +154,54 @@ export function detectQuad(cv, canvas) {
     contours.delete();
     hier.delete();
   };
+  // edge maps get a 1px frame so a page cut off by the photo border still closes
+  const frame = (m) => { cv.rectangle(m, new cv.Point(0, 0), new cv.Point(sw - 1, sh - 1), new cv.Scalar(255), 1); return m; };
 
   try {
     const src = keep(cv.imread(small));
+    const k9 = keep(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9)));
+    const k3 = keep(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3)));
+    // blur + closing removes the text inside the page so only the outline remains
+    const prep = (m) => {
+      const out = keep(new cv.Mat());
+      cv.GaussianBlur(m, out, new cv.Size(5, 5), 0);
+      cv.morphologyEx(out, out, cv.MORPH_CLOSE, k9);
+      return out;
+    };
+    const canny = (m, lo, hi) => {
+      const e = keep(new cv.Mat());
+      cv.Canny(m, e, lo, hi);
+      cv.dilate(e, e, k3);
+      return frame(e);
+    };
+
     const gray = keep(new cv.Mat());
     cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
-    const blur = keep(new cv.Mat());
-    cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
-    // closing removes the text inside the page so only the page outline remains
-    const k9 = keep(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9)));
-    const closed = keep(new cv.Mat());
-    cv.morphologyEx(blur, closed, cv.MORPH_CLOSE, k9);
-
-    // 1) Canny edges with thresholds from the median
+    const closed = prep(gray);
     const med = median(closed);
-    const edges = keep(new cv.Mat());
-    cv.Canny(closed, edges, Math.max(10, 0.5 * med), Math.min(255, Math.max(40, 1.2 * med)));
-    const k3 = keep(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3)));
-    cv.dilate(edges, edges, k3);
-    consider(edges);
 
-    // 2) Otsu threshold (page lighter than background, and the inverse)
+    // 1) Canny on luminance: adaptive thresholds, then low thresholds for low-contrast scenes
+    consider(canny(closed, Math.max(10, 0.5 * med), Math.min(255, Math.max(40, 1.2 * med))));
+    consider(canny(closed, 15, 45));
+
+    // 2) Canny on each colour channel, combined (white paper on a light but coloured surface)
+    const rgb = keep(new cv.Mat());
+    cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
+    const chans = keep(new cv.MatVector());
+    cv.split(rgb, chans);
+    const comb = keep(cv.Mat.zeros(sh, sw, cv.CV_8UC1));
+    for (let c = 0; c < 3; c++) {
+      const ch = keep(chans.get(c));
+      const pc = prep(ch);
+      const m = median(pc);
+      const e = keep(new cv.Mat());
+      cv.Canny(pc, e, Math.max(10, 0.4 * m), Math.min(255, Math.max(30, m)));
+      cv.bitwise_or(comb, e, comb);
+    }
+    cv.dilate(comb, comb, k3);
+    consider(frame(comb));
+
+    // 3) Otsu threshold (page lighter than background, and the inverse)
     const th = keep(new cv.Mat());
     cv.threshold(closed, th, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
     consider(th);
@@ -167,18 +209,19 @@ export function detectQuad(cv, canvas) {
     cv.bitwise_not(th, inv);
     consider(inv);
 
-    // 3) Saturation channel (helps with coloured cards on neutral backgrounds)
+    // 4) Saturation (coloured cards on neutral backgrounds, white paper on coloured ones)
     const hsv = keep(new cv.Mat());
-    const rgb = keep(new cv.Mat());
-    cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
     cv.cvtColor(rgb, hsv, cv.COLOR_RGB2HSV);
-    const ch = keep(new cv.MatVector());
-    cv.split(hsv, ch);
-    const sat = keep(ch.get(1));
+    const hs = keep(new cv.MatVector());
+    cv.split(hsv, hs);
+    const sat = keep(hs.get(1));
     cv.GaussianBlur(sat, sat, new cv.Size(5, 5), 0);
     const sth = keep(new cv.Mat());
     cv.threshold(sat, sth, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
     consider(sth);
+    const sinv = keep(new cv.Mat());
+    cv.bitwise_not(sth, sinv);
+    consider(sinv);
   } finally {
     mats.forEach((m) => { try { m.delete(); } catch (_) {} });
   }
@@ -187,20 +230,28 @@ export function detectQuad(cv, canvas) {
   return orderQuad(best.pts.map((p) => ({ x: p.x / scale, y: p.y / scale })));
 }
 
+export function detectQuad(cv, canvas) {
+  return detectAt(cv, canvas, 640) || detectAt(cv, canvas, 1000);
+}
+
 // ---------- perspective + filters ----------
 
 export const CARD_MM = { w: 85.6, h: 53.98 };
 const CARD_PX_W = 1600;
 const CARD_PX_H = Math.round(CARD_PX_W * CARD_MM.h / CARD_MM.w);
 
-function warp(cv, srcMat, quad, card, maxSide) {
-  const [tl, tr, br, bl] = quad;
+// For cards the output is always landscape at real proportions. Rotation is done by
+// changing which photo corner maps to the top-left, so every 90° step stays landscape.
+function warp(cv, srcMat, quad, card, maxSide, rotation = 0) {
+  let [tl, tr, br, bl] = quad;
   let w = Math.max(dist(tl, tr), dist(bl, br));
   let h = Math.max(dist(tl, bl), dist(tr, br));
   if (card) {
-    const landscape = w >= h;
-    w = landscape ? CARD_PX_W : CARD_PX_H;
-    h = landscape ? CARD_PX_H : CARD_PX_W;
+    const base = w >= h ? 0 : 3; // card photographed upright: turn so the long side is horizontal
+    const k = (((base - rotation) % 4) + 4) % 4;
+    [tl, tr, br, bl] = [0, 1, 2, 3].map((i) => quad[(i + k) % 4]);
+    w = CARD_PX_W;
+    h = CARD_PX_H;
   } else {
     const s = Math.min(1, maxSide / Math.max(w, h));
     w *= s; h *= s;
@@ -264,46 +315,69 @@ function autoLevels(cv, rgba) {
   return out;
 }
 
-function applyFilter(cv, rgba, filter) {
-  if (filter === 'original') return rgba.clone();
-  if (filter === 'auto') return autoLevels(cv, rgba);
+// Three looks: 'auto' (Melhorado), 'gray' (P&B) and 'original'.
+// Documents: paper flattened to white (shadows removed) = the "scanned" look.
+// Cards: auto levels only, so the card's own colours survive.
+export const FILTER_KEYS = ['auto', 'gray', 'original'];
+export function normalizeFilter(f) {
+  if (f === 'doc') return 'auto';
+  if (f === 'bw') return 'gray';
+  return FILTER_KEYS.includes(f) ? f : 'auto';
+}
 
-  if (filter === 'doc') {
-    const chans = new cv.MatVector();
-    cv.split(rgba, chans);
-    const parts = new cv.MatVector();
-    const made = [];
-    for (let i = 0; i < 3; i++) {
-      const c = chans.get(i);
-      const f = flatten(cv, c);
-      c.delete();
-      made.push(f);
-      parts.push_back(f);
-    }
-    const a = chans.get(3);
-    parts.push_back(a);
-    const out = new cv.Mat();
-    cv.merge(parts, out);
-    out.convertTo(out, -1, 1.15, -30);
-    made.forEach((m) => m.delete());
-    a.delete(); chans.delete(); parts.delete();
-    return out;
+function flattenColor(cv, rgba) {
+  const chans = new cv.MatVector();
+  cv.split(rgba, chans);
+  const parts = new cv.MatVector();
+  const made = [];
+  for (let i = 0; i < 3; i++) {
+    const c = chans.get(i);
+    const f = flatten(cv, c);
+    c.delete();
+    made.push(f);
+    parts.push_back(f);
   }
+  const a = chans.get(3);
+  parts.push_back(a);
+  const out = new cv.Mat();
+  cv.merge(parts, out);
+  out.convertTo(out, -1, 1.15, -30);
+  made.forEach((m) => m.delete());
+  a.delete(); chans.delete(); parts.delete();
+  return out;
+}
 
+function applyFilter(cv, rgba, filter, card) {
+  filter = normalizeFilter(filter);
+  if (filter === 'original') return rgba.clone();
+  if (filter === 'auto') return card ? autoLevels(cv, rgba) : flattenColor(cv, rgba);
+  // 'gray'
+  if (card) {
+    const lv = autoLevels(cv, rgba);
+    const g = new cv.Mat();
+    cv.cvtColor(lv, g, cv.COLOR_RGBA2GRAY);
+    lv.delete();
+    return g;
+  }
   const gray = new cv.Mat();
   cv.cvtColor(rgba, gray, cv.COLOR_RGBA2GRAY);
   const flat = flatten(cv, gray);
   gray.delete();
-  if (filter === 'gray') {
-    flat.convertTo(flat, -1, 1.2, -40);
-    return flat;
-  }
-  // 'bw'
-  const out = new cv.Mat();
-  const block = odd(clamp(Math.min(flat.rows, flat.cols) / 40, 11, 61));
-  cv.adaptiveThreshold(flat, out, 255, cv.ADAPTIVE_THRESH_MEAN_C, cv.THRESH_BINARY, block, 12);
-  flat.delete();
-  return out;
+  flat.convertTo(flat, -1, 1.2, -40);
+  return flat;
+}
+
+// contrast: -50..50 (0 = unchanged). Applied to colour channels only (alpha untouched).
+function applyContrast(mat, contrast) {
+  const c = Math.max(-50, Math.min(50, Number(contrast) || 0));
+  if (!c) return;
+  const a = c > 0 ? 1 + c / 40 : 1 + c / 70;
+  const lut = new Uint8ClampedArray(256);
+  for (let v = 0; v < 256; v++) lut[v] = (v - 128) * a + 128;
+  const d = mat.data;
+  const ch = mat.channels();
+  if (ch === 1) { for (let i = 0; i < d.length; i++) d[i] = lut[d[i]]; return; }
+  for (let i = 0; i < d.length; i += ch) { d[i] = lut[d[i]]; d[i + 1] = lut[d[i + 1]]; d[i + 2] = lut[d[i + 2]]; }
 }
 
 function roundCorners(canvas) {
@@ -323,19 +397,21 @@ function roundCorners(canvas) {
   return tmp;
 }
 
-// Full pipeline: warp -> rotate -> filter. Returns a canvas.
-export function processPage(cv, srcCanvas, { quad, filter, rotation = 0, card = false }, maxSide = 2480) {
+// Full pipeline: warp -> rotate -> filter -> contrast. Returns a canvas.
+export function processPage(cv, srcCanvas, { quad, filter, rotation = 0, card = false, contrast = 0 }, maxSide = 2480) {
   const src = cv.imread(srcCanvas);
-  let m = warp(cv, src, quad, card, maxSide);
+  let m = warp(cv, src, quad, card, maxSide, rotation);
   src.delete();
-  const rotate = (code) => { const r = new cv.Mat(); cv.rotate(m, r, code); m.delete(); m = r; };
-  if (card && m.rows > m.cols) rotate(cv.ROTATE_90_CLOCKWISE);
-  const k = ((rotation % 4) + 4) % 4;
-  if (k === 1) rotate(cv.ROTATE_90_CLOCKWISE);
-  else if (k === 2) rotate(cv.ROTATE_180);
-  else if (k === 3) rotate(cv.ROTATE_90_COUNTERCLOCKWISE);
-  const f = applyFilter(cv, m, filter);
+  if (!card) {
+    const rotate = (code) => { const r = new cv.Mat(); cv.rotate(m, r, code); m.delete(); m = r; };
+    const k = ((rotation % 4) + 4) % 4;
+    if (k === 1) rotate(cv.ROTATE_90_CLOCKWISE);
+    else if (k === 2) rotate(cv.ROTATE_180);
+    else if (k === 3) rotate(cv.ROTATE_90_COUNTERCLOCKWISE);
+  }
+  const f = applyFilter(cv, m, filter, card);
   m.delete();
+  applyContrast(f, contrast);
   let canvas = document.createElement('canvas');
   cv.imshow(canvas, f);
   f.delete();

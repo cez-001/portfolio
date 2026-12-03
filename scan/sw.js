@@ -1,6 +1,6 @@
 // Offline support. App files use stale-while-revalidate (updates show on the next
 // launch); OpenCV is cache-first. Bump VERSION to force a full refresh.
-const VERSION = 'scan-v2';
+const VERSION = 'scan-v3';
 const ASSETS = [
   './',
   'index.html',
@@ -8,14 +8,20 @@ const ASSETS = [
   'app.js',
   'scan.js',
   'pdf.js',
+  'pdftools.js',
   'store.js',
   'manifest.webmanifest',
   'vendor/opencv.js',
-  'icons/icon-192.png',
-  'icons/icon-512.png',
-  'icons/apple-touch-icon.png',
+  'vendor/pdf-lib.min.js',
+  'vendor/pdfjs/pdf.min.mjs',
+  'vendor/pdfjs/pdf.worker.min.mjs',
   'vendor/fonts/archivo-black.woff2',
   'vendor/fonts/space-grotesk.woff2',
+  'icons/favicon.png',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/icon-maskable-512.png',
+  'icons/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (e) => {
