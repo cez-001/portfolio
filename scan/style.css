@@ -653,7 +653,7 @@ body:not(.has-doc) .group {
   flex: none; margin-left: auto; margin-top: calc((var(--ic) - var(--cs)) / 2);
   width: var(--cs); height: var(--cs); display: grid; place-items: center;
   background: var(--paper); border: var(--b); border-radius: 50%;
-  transition: opacity .5s ease;
+  transition: opacity .35s ease .45s; /* reappears once its rectangle has made room */
 }
 .group-chev svg { width: 22px; height: 22px; transition: transform .8s cubic-bezier(.65, 0, .35, 1); }
 body:not(.has-doc) .group.open .group-chev svg { transform: rotate(180deg); }
@@ -675,7 +675,7 @@ body:not(.has-doc) .groups.has-open .group-head .tile-icon { border-width: 2.5px
 body:not(.has-doc) .groups.has-open .group-head .tile-text b { font-size: clamp(22px, 2vw, 30px); }
 body:not(.has-doc) .groups.has-open .group-head .tile-text small { display: none; }
 /* the squeezed group's arrow fades out of the way instead of taking room */
-body:not(.has-doc) .groups.has-open .group:not(.open) .group-chev { position: absolute; right: 14px; opacity: 0; pointer-events: none; }
+body:not(.has-doc) .groups.has-open .group:not(.open) .group-chev { position: absolute; right: 14px; opacity: 0; pointer-events: none; transition: opacity .25s ease; }
 body:not(.has-doc) .group.open .group-tiles {
   display: grid; flex: 1 1 auto;
   padding: 0 clamp(16px, 1.6vw, 24px) clamp(18px, 1.6vw, 26px);

@@ -1385,12 +1385,33 @@ function setupBranding() {
 }
 
 // Home: two groups (Digitalizar / Organizar). Opening one closes the other.
-// The rectangles resize continuously (the one that opens pushes and squeezes
-// the other) on a slow S-curve; only the three tiles inside fade out / in.
+// Everything happens in one movement on a slow S-curve: the rectangles resize
+// (the one that opens pushes and squeezes the other), their colours blend, the
+// header glides to its new size, and the tiles fade out / in at the same time.
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const GROUP_MS = 800;
 const GROUP_EASE = 'cubic-bezier(.65, 0, .35, 1)';
 let groupBusy = false;
+
+// A frozen copy of something that is about to disappear, left in place to fade out.
+function fadeGhost(el, group, duration) {
+  const r = el.getBoundingClientRect(), g = group.getBoundingClientRect();
+  if (!r.width) return null;
+  const ghost = el.cloneNode(true);
+  ghost.removeAttribute('id');
+  ghost.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.inert = true;
+  Object.assign(ghost.style, {
+    position: 'absolute', margin: '0', pointerEvents: 'none', zIndex: '1',
+    left: `${r.left - g.left - group.clientLeft}px`, top: `${r.top - g.top - group.clientTop}px`,
+    width: `${r.width}px`, height: `${r.height}px`, display: getComputedStyle(el).display,
+  });
+  group.appendChild(ghost);
+  const anim = ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration, easing: 'cubic-bezier(.33, 0, .67, 1)', fill: 'forwards' });
+  anim.finished.catch(() => {}).then(() => ghost.remove());
+  return anim;
+}
 
 async function openGroup(name) {
   if (groupBusy) return;
@@ -1411,48 +1432,48 @@ async function openGroup(name) {
 
   groupBusy = true;
   try {
-    // 1. the tiles of the open group fade away
-    if (currentEl) {
-      const outs = [...currentEl.querySelectorAll('.tile')].map((t) =>
-        t.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-in', fill: 'forwards' }));
-      await Promise.all(outs.map((f) => f.finished));
-      outs.forEach((f) => f.cancel());
-    }
-
-    // 2. measure, switch, measure again (FLIP)
     const parts = (g) => {
       const h = g.querySelector('.group-head');
       return [h.querySelector('.tile-icon'), h.querySelector('.tile-text b'), h.querySelector('.tile-text small'), h.querySelector('.group-chev')];
     };
     const rect = (el) => el.getBoundingClientRect();
-    const before = all.map((g) => ({ box: rect(g), parts: parts(g).map(rect) }));
-    apply();
-    const after = all.map((g) => ({ box: rect(g), parts: parts(g).map(rect) }));
+    const snap = (g) => ({ box: rect(g), bg: getComputedStyle(g).backgroundColor, parts: parts(g).map(rect) });
 
-    const anims = [];
-    const boxes = [];
+    // 1. measure, leave fading copies of what is about to vanish, switch, measure again
+    const before = all.map(snap);
+    const ghosts = [];
+    all.forEach((g) => {
+      g.style.position = 'relative';
+      g.style.overflow = 'hidden';
+      if (g === currentEl) ghosts.push(fadeGhost(g.querySelector('.group-tiles'), g, GROUP_MS * 0.5));
+      // the subtitles only show while both are closed: fade them out when one opens
+      if (!currentEl && next) ghosts.push(fadeGhost(parts(g)[2], g, GROUP_MS * 0.4));
+    });
+    apply();
+    // ghosts are absolutely positioned, so they do not change the measured layout
+    const after = all.map(snap);
+
+    // 2. one movement for everything
     const opts = { duration: GROUP_MS, easing: GROUP_EASE };
+    const boxes = [], anims = [];
     all.forEach((g, gi) => {
       const b = before[gi], a = after[gi];
-      // the rectangle itself: real width/height, so it reflows as it goes
       g.style.flex = 'none';
-      g.style.overflow = 'hidden';
       boxes.push(g.animate([
-        { width: `${b.box.width}px`, height: `${b.box.height}px` },
-        { width: `${a.box.width}px`, height: `${a.box.height}px` },
+        { width: `${b.box.width}px`, height: `${b.box.height}px`, backgroundColor: b.bg },
+        { width: `${a.box.width}px`, height: `${a.box.height}px`, backgroundColor: a.bg },
       ], { ...opts, fill: 'forwards' }));
-      // icon, title and arrow glide from where they were (relative to their rectangle)
       parts(g).forEach((el, i) => {
         const pb = b.parts[i], pa = a.parts[i];
         if (!pa.width) return;
         if (!pb.width) { // appears: fade in once the rectangle has made room
-          anims.push(el.animate([{ opacity: 0 }, { opacity: 0, offset: .5 }, { opacity: 1 }], opts));
+          anims.push(el.animate([{ opacity: 0 }, { opacity: 0, offset: .45 }, { opacity: 1 }], opts));
           return;
         }
         const right = i === 3; // the arrow is anchored to the right edge
         const dx = right ? (pb.right - b.box.right) - (pa.right - a.box.right) : (pb.left - b.box.left) - (pa.left - a.box.left);
         const dy = (pb.top - b.box.top) - (pa.top - a.box.top);
-        const sc = i === 3 ? 1 : pb.height / pa.height;
+        const sc = right ? 1 : pb.height / pa.height;
         anims.push(el.animate([
           { transformOrigin: right ? '100% 0' : '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sc})` },
           { transformOrigin: right ? '100% 0' : '0 0', transform: 'none' },
@@ -1466,14 +1487,15 @@ async function openGroup(name) {
         anims.push(t.animate([
           { opacity: 0, transform: 'translateY(10px)' },
           { opacity: 1, transform: 'none' },
-        ], { duration: 520, delay: GROUP_MS * 0.5 + i * 90, easing: 'cubic-bezier(.33, 0, .2, 1)', fill: 'backwards' }));
+        ], { duration: 560, delay: GROUP_MS * 0.4 + i * 90, easing: 'cubic-bezier(.33, 0, .2, 1)', fill: 'backwards' }));
       });
     }
+
     // hand the rectangles back to the CSS layout the moment they arrive
     await Promise.all(boxes.map((x) => x.finished.catch(() => {})));
-    all.forEach((g) => { g.style.flex = ''; g.style.overflow = ''; });
+    all.forEach((g) => { g.style.flex = ''; g.style.overflow = ''; g.style.position = ''; });
     boxes.forEach((x) => x.cancel());
-    await Promise.all(anims.map((x) => x.finished.catch(() => {})));
+    await Promise.all([...anims, ...ghosts.filter(Boolean)].map((x) => x.finished.catch(() => {})));
   } finally {
     groupBusy = false;
   }
