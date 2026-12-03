@@ -129,19 +129,29 @@ async function restore() {
 // ---------------- rendering ----------------
 
 function render() {
-  document.querySelectorAll('.seg[role=tablist] button').forEach((b) => b.classList.toggle('active', b.dataset.mode === state.mode));
-  $('#doc-view').hidden = state.mode !== 'doc';
+  $('#home-view').hidden = state.mode !== 'doc';
   $('#cc-view').hidden = state.mode !== 'cc';
-  if (state.mode === 'doc') renderPages(); else renderCC();
-  const has = state.mode === 'doc' ? state.pages.length > 0 : !!(state.front || state.back);
-  $('#btn-export').disabled = !has;
-  $('#btn-clear').hidden = !has;
+  renderPages();
+  renderCC();
+}
+
+// mode: 'doc' = home, 'cc' = Cartão de Cidadão screen. Uses history so the
+// Android back button / swipe-back returns to the home screen.
+function showView(mode, push = true) {
+  if (mode === state.mode) return;
+  state.mode = mode;
+  safe(() => store.setMeta('mode', mode));
+  if (push && mode === 'cc') history.pushState({ view: 'cc' }, '', '#cc');
+  render();
+  window.scrollTo(0, 0);
 }
 
 function renderPages() {
   const el = $('#pages');
   el.innerHTML = '';
-  $('#doc-empty').hidden = state.pages.length > 0;
+  const n = state.pages.length;
+  $('#doc-section').hidden = n === 0;
+  $('#doc-count').textContent = n;
   state.pages.forEach((p, i) => {
     const b = document.createElement('button');
     b.className = 'page';
@@ -171,7 +181,13 @@ function renderCC() {
     } else {
       slot.innerHTML = `<b>${SIDE_LABEL[side]}</b><small>Tocar para adicionar</small>`;
     }
+    const st = $(`#state-${side}`);
+    st.textContent = p ? 'Adicionado' : 'Por adicionar';
+    st.classList.toggle('ok', !!p);
   }
+  const has = !!(state.front || state.back);
+  $('#cc-export').disabled = !has;
+  $('#cc-clear').disabled = !has;
 }
 
 function layoutA4() {
@@ -354,15 +370,6 @@ function slotMenu(side) {
   }
 }
 
-function addFromBar(kind) {
-  if (state.mode === 'doc') return pick(kind, 'doc');
-  if (!state.front) return pick(kind, 'front');
-  if (!state.back) return pick(kind, 'back');
-  choose('Substituir qual lado?', [
-    { label: 'Frente', action: () => pick(kind, 'front') },
-    { label: 'Verso', action: () => pick(kind, 'back') },
-  ]);
-}
 
 // ---------------- editor ----------------
 
@@ -773,7 +780,7 @@ function openExport() {
     box.appendChild(h);
     if (!doc && !(state.front && state.back)) {
       const p = document.createElement('p');
-      p.textContent = `Atenção: falta o ${state.front ? 'verso' : 'frente'}.`;
+      p.textContent = `Atenção: falta ${state.front ? 'o verso' : 'a frente'}.`;
       box.appendChild(p);
     }
     const fmt = segField(box, 'Formato', 'format', [['pdf', 'PDF'], ['jpg', 'JPEG']], saved.format || 'pdf');
@@ -816,19 +823,82 @@ function clearAll() {
 
 // ---------------- init ----------------
 
+// ---------------- install guide ----------------
+
+const isStandalone = () =>
+  matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+function detectOS() {
+  const ua = navigator.userAgent;
+  if (/Android/.test(ua)) return 'android';
+  const iPadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  if (/iPhone|iPad|iPod/.test(ua) || iPadOS) return 'ios';
+  if (/Mac/.test(ua)) return 'mac';
+  return 'pc';
+}
+
+function setupInstall() {
+  const tabs = document.querySelectorAll('.os-tabs button');
+  const select = (os) => {
+    tabs.forEach((b) => b.classList.toggle('active', b.dataset.os === os));
+    document.querySelectorAll('.steps').forEach((ol) => { ol.hidden = ol.dataset.os !== os; });
+  };
+  tabs.forEach((b) => { b.onclick = () => select(b.dataset.os); });
+  select(detectOS());
+  if (isStandalone()) $('#installed-note').hidden = false;
+
+  // Chrome / Edge / Android: offer a one-tap install button when the browser allows it
+  let deferred = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferred = e;
+    $('#install-btn').hidden = false;
+  });
+  $('#install-btn').onclick = async () => {
+    if (!deferred) return;
+    deferred.prompt();
+    await deferred.userChoice.catch(() => null);
+    deferred = null;
+    $('#install-btn').hidden = true;
+  };
+  window.addEventListener('appinstalled', () => {
+    $('#install-btn').hidden = true;
+    toast('App instalada ✓');
+  });
+}
+
+// ---------------- init ----------------
+
 async function init() {
   layoutA4();
-  document.querySelectorAll('.seg[role=tablist] button').forEach((b) => {
-    b.onclick = () => { state.mode = b.dataset.mode; safe(() => store.setMeta('mode', state.mode)); render(); };
-  });
-  $('#btn-camera').onclick = () => addFromBar('camera');
-  $('#btn-import').onclick = () => addFromBar('import');
-  $('#btn-export').onclick = openExport;
-  $('#btn-clear').onclick = clearAll;
+  setupInstall();
+
+  // home
+  $('#tile-scan').onclick = () => pick('camera', 'doc');
+  $('#tile-import').onclick = () => pick('import', 'doc');
+  $('#tile-cc').onclick = () => showView('cc');
+  $('#doc-add-cam').onclick = () => pick('camera', 'doc');
+  $('#doc-add-file').onclick = () => pick('import', 'doc');
+  $('#doc-export').onclick = openExport;
+  $('#doc-clear').onclick = clearAll;
+
+  // Cartão de Cidadão
+  $('#cc-back').onclick = () => (history.state?.view === 'cc' ? history.back() : showView('doc', false));
+  $('#cc-export').onclick = openExport;
+  $('#cc-clear').onclick = clearAll;
   $('#slot-front').onclick = () => slotMenu('front');
   $('#slot-back').onclick = () => slotMenu('back');
+  document.querySelectorAll('.side-btns button').forEach((b) => {
+    b.onclick = () => pick(b.dataset.kind, b.dataset.side);
+  });
+  window.addEventListener('popstate', () => {
+    if (!$('#editor').hidden) return;
+    showView(history.state?.view === 'cc' ? 'cc' : 'doc', false);
+  });
+
   $('#in-camera').onchange = onFiles;
   $('#in-import').onchange = onFiles;
+  $('#version').textContent = 'v2';
 
   // drag & drop on desktop
   window.addEventListener('dragover', (e) => e.preventDefault());
@@ -841,7 +911,10 @@ async function init() {
   });
 
   await restore();
-  render();
+  const wantCC = state.mode === 'cc' || location.hash === '#cc';
+  state.mode = 'doc';
+  history.replaceState({ view: 'doc' }, '', location.pathname + location.search);
+  if (wantCC) showView('cc'); else render();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
