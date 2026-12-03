@@ -26,7 +26,7 @@
   <header class="hero">
     <div class="brand">
       <h1 class="logo"><span id="logo-text">SCAN<button class="logo-dot" id="logo-dot" aria-label="Visitar o portefólio do Carlos">.</button></span></h1>
-      <p class="tagline" id="tagline">Digitaliza documentos. Sem contas, sem nuvem. 100% local.</p>
+      <p class="tagline" id="tagline">Digitaliza e gere documentos. Sem contas, sem nuvem. 100% local.</p>
     </div>
   </header>
 
@@ -43,17 +43,29 @@
       </span>
       <span class="tile-text"><b>Importar</b><small>Fotos da galeria</small></span>
     </button>
+    <button id="tile-cc" class="tile c-blue">
+      <span class="tile-icon">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="11" width="38" height="26" rx="4" fill="#fff" stroke="currentColor" stroke-width="3.5"/><circle cx="16" cy="22" r="4.5" fill="#B8F35D" stroke="currentColor" stroke-width="3"/><path d="M9 33c1.5-4 4-6 7-6s5.5 2 7 6" fill="none" stroke="currentColor" stroke-width="3"/><path d="M27 20h11M27 26h11M27 32h7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+      </span>
+      <span class="tile-text"><b>ID</b><small>Frente e verso</small></span>
+    </button>
     <button id="tile-merge" class="tile c-green">
       <span class="tile-icon">
         <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="15" y="6" width="24" height="30" rx="2" fill="#C3A6FF" stroke="currentColor" stroke-width="3.5"/><rect x="9" y="12" width="24" height="30" rx="2" fill="#fff" stroke="currentColor" stroke-width="3.5"/><path d="M21 21v12M15 27h12" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>
       </span>
       <span class="tile-text"><b>Juntar</b><small>PDFs e imagens num só</small></span>
     </button>
-    <button id="tile-cc" class="tile c-blue">
+    <button id="tile-split" class="tile c-orange">
       <span class="tile-icon">
-        <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="11" width="38" height="26" rx="4" fill="#fff" stroke="currentColor" stroke-width="3.5"/><circle cx="16" cy="22" r="4.5" fill="#B8F35D" stroke="currentColor" stroke-width="3"/><path d="M9 33c1.5-4 4-6 7-6s5.5 2 7 6" fill="none" stroke="currentColor" stroke-width="3"/><path d="M27 20h11M27 26h11M27 32h7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="11" y="4" width="26" height="16" rx="2" fill="#fff" stroke="currentColor" stroke-width="3.5"/><rect x="11" y="28" width="26" height="16" rx="2" fill="#FFD23F" stroke="currentColor" stroke-width="3.5"/><path d="M3 24h42" stroke="currentColor" stroke-width="3" stroke-dasharray="4 3.5" stroke-linecap="round"/></svg>
       </span>
-      <span class="tile-text"><b>ID</b><small>Frente e verso</small></span>
+      <span class="tile-text"><b>Dividir</b><small>Um PDF em vários</small></span>
+    </button>
+    <button id="tile-compress" class="tile c-purple">
+      <span class="tile-icon">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="11" y="5" width="26" height="38" rx="2" fill="#fff" stroke="currentColor" stroke-width="3.5"/><path d="M24 9v8M19 13l5 5 5-5M24 39v-8M19 35l5-5 5 5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 24h14" stroke="#FF8FB1" stroke-width="3.5" stroke-linecap="round"/></svg>
+      </span>
+      <span class="tile-text"><b>Comprimir</b><small>Reduz o peso</small></span>
     </button>
   </nav>
 
@@ -169,8 +181,34 @@
 </div>
 
 <input id="in-camera" type="file" accept="image/*" capture="environment" hidden>
-<input id="in-import" type="file" accept="image/*" multiple hidden>
+<input id="in-import" type="file" accept="image/*,application/pdf" multiple hidden>
 <input id="in-merge" type="file" accept="application/pdf,image/*" multiple hidden>
+<input id="in-split" type="file" accept="application/pdf" hidden>
+<input id="in-compress" type="file" accept="application/pdf,image/*" multiple hidden>
+
+<!-- ================= DIVIDIR ================= -->
+<div id="split-view" class="view" hidden>
+  <header class="view-head">
+    <button id="split-back" class="nb-btn small c-white" aria-label="Voltar">← Voltar</button>
+    <h2>Dividir <span class="h2-sub">PDF</span></h2>
+    <button class="mini-logo" data-home aria-label="Voltar ao início"><img src="icons/favicon.png" alt=""><span>SCAN<i>.</i></span></button>
+  </header>
+  <section class="panel c-white">
+    <div class="split-info"><b id="split-name"></b><span id="split-summary" class="badge c-orange"></span></div>
+    <div class="split-tools">
+      <button id="split-each" class="nb-btn small c-white">Cada página à parte</button>
+      <span class="split-every">A cada <input id="split-n" type="number" min="1" value="2" inputmode="numeric"> páginas
+        <button id="split-every" class="nb-btn small c-white">Aplicar</button></span>
+      <button id="split-reset" class="nb-btn small c-white">Limpar cortes</button>
+    </div>
+    <p class="panel-hint">Toca na tesoura entre duas páginas para cortar aí. Cada cor é um ficheiro.</p>
+    <div id="split-pages" class="split-pages"></div>
+    <div class="panel-actions">
+      <button id="split-other" class="nb-btn c-white">Outro PDF</button>
+      <button id="split-go" class="nb-btn c-orange grow">Dividir ↓</button>
+    </div>
+  </section>
+</div>
 
 <!-- ================= EDITOR ================= -->
 <div id="editor" class="editor" hidden>

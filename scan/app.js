@@ -3,7 +3,7 @@ import {
   normalizeFilter, CARD_MM,
 } from './scan.js';
 import { buildPdf, MM } from './pdf.js';
-import { isPdf, openPdf, renderPdfPage, buildMergedPdf } from './pdftools.js';
+import { isPdf, openPdf, renderPdfPage, buildMergedPdf, splitPdf } from './pdftools.js';
 import * as store from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -134,6 +134,7 @@ async function restore() {
 function render() {
   $('#home-view').hidden = state.mode !== 'doc';
   $('#cc-view').hidden = state.mode !== 'cc';
+  $('#split-view').hidden = state.mode !== 'split';
   renderPages();
   renderCC();
   sizeTiles();
@@ -144,8 +145,8 @@ function render() {
 function showView(mode, push = true) {
   if (mode === state.mode) return;
   state.mode = mode;
-  safe(() => store.setMeta('mode', mode));
-  if (push && mode === 'cc') history.pushState({ view: 'cc' }, '', '#cc');
+  if (mode !== 'split') safe(() => store.setMeta('mode', mode));
+  if (push && mode !== 'doc') history.pushState({ view: mode }, '', `#${mode}`);
   render();
   window.scrollTo(0, 0);
   if (mode === 'doc') fitTagline();
@@ -159,9 +160,12 @@ function renderPages() {
   document.body.classList.toggle('has-doc', n > 0);
   $('#doc-count').innerHTML = `<b>${n}</b> ${n === 1 ? 'página' : 'páginas'}`;
   state.pages.forEach((p, i) => {
-    const b = document.createElement('button');
+    const b = document.createElement('div');
     b.className = 'page';
     b.dataset.id = p.id;
+    b.tabIndex = 0;
+    b.setAttribute('role', 'button');
+    b.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pageMenu(p); } };
     const img = document.createElement('img');
     img.alt = `Página ${i + 1}`;
     img.draggable = false;
@@ -176,6 +180,13 @@ function renderPages() {
       tag.textContent = 'PDF';
       b.appendChild(tag);
     }
+    const del = document.createElement('button');
+    del.className = 'del';
+    del.setAttribute('aria-label', `Apagar página ${i + 1}`);
+    del.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>';
+    del.onpointerdown = (e) => e.stopPropagation(); // never starts a drag
+    del.onclick = (e) => { e.stopPropagation(); confirmDelete(p); };
+    b.appendChild(del);
     b.onclick = () => { if (!dragJustEnded) pageMenu(p); };
     el.appendChild(b);
   });
@@ -256,7 +267,7 @@ function fitTagline() {
 // kind: 'camera' | 'import' (scan photos) | 'merge' (PDFs and images, added as they are)
 function pick(kind, target) {
   pendingTarget = target;
-  ({ camera: $('#in-camera'), import: $('#in-import'), merge: $('#in-merge') })[kind].click();
+  ({ camera: $('#in-camera'), import: $('#in-import'), merge: $('#in-merge'), split: $('#in-split'), compress: $('#in-compress') })[kind].click();
 }
 
 async function onFiles(e) {
@@ -265,6 +276,8 @@ async function onFiles(e) {
   e.target.value = '';
   if (!files.length) return;
   if (id === 'in-merge') await mergeFiles(files);
+  else if (id === 'in-split') await openSplit(files[0]);
+  else if (id === 'in-compress') compressFlow(files);
   else await addFiles(files, pendingTarget, id === 'in-camera');
 }
 
@@ -454,6 +467,13 @@ function removePage(p) {
   render();
 }
 
+function confirmDelete(p) {
+  const i = state.pages.indexOf(p);
+  choose(`Apagar a página ${i + 1}?`, [
+    { label: 'Apagar página', danger: true, action: () => removePage(p) },
+  ], 'Esta ação não pode ser desfeita.');
+}
+
 function movePage(p, to) {
   const i = state.pages.indexOf(p);
   if (i < 0 || to < 0 || to >= state.pages.length || to === i) return;
@@ -473,7 +493,7 @@ function pageMenu(p) {
     i < n - 1 && { label: 'Mover para depois →', action: () => movePage(p, i + 1) },
     i > 1 && { label: 'Mover para o início', action: () => movePage(p, 0) },
     i < n - 2 && { label: 'Mover para o fim', action: () => movePage(p, n - 1) },
-    { label: 'Apagar página', danger: true, action: () => removePage(p) },
+    { label: 'Apagar página', danger: true, action: () => confirmDelete(p) },
   ], subtitle);
 }
 
@@ -512,6 +532,293 @@ async function ccToDoc() {
     toast(`Erro: ${errMsg(err)}`);
   } finally {
     busy(false);
+  }
+}
+
+// ---------------- Dividir (split a PDF) ----------------
+
+let split = null; // { name, bytes, n, thumbs: [objectURL], cuts: Set(page index after which to cut) }
+const PART_COLORS = ['#FFD23F', '#74C7EC', '#FF8FB1', '#B8F35D', '#C3A6FF', '#FF9F45'];
+const SCISSORS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="6" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M8.5 7.5L20 18M8.5 16.5L20 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+
+async function openSplit(file) {
+  if (!file) return;
+  if (!isPdf(file)) { toast('Escolhe um ficheiro PDF.'); return; }
+  busy('A abrir o PDF…');
+  await nextFrame();
+  let doc = null;
+  try {
+    doc = await openPdf(file);
+    const thumbs = [];
+    for (let i = 0; i < doc.numPages; i++) {
+      busy(`A ler página ${i + 1} de ${doc.numPages}…`);
+      const { canvas } = await renderPdfPage(doc, i, 420);
+      thumbs.push(URL.createObjectURL(await canvasToBlob(canvas, 0.8)));
+    }
+    if (split) split.thumbs.forEach((u) => URL.revokeObjectURL(u));
+    split = {
+      name: file.name.replace(/\.pdf$/i, ''),
+      bytes: new Uint8Array(await file.arrayBuffer()),
+      n: doc.numPages,
+      thumbs,
+      cuts: new Set(),
+    };
+  } catch (err) {
+    console.error(err);
+    toast(`Erro: ${errMsg(err)}`);
+    return;
+  } finally {
+    if (doc) doc.destroy();
+    busy(false);
+  }
+  $('#split-name').textContent = file.name;
+  renderSplit();
+  showView('split');
+  if (split.n < 2) toast('Este PDF só tem uma página: não há nada para dividir.');
+}
+
+function splitParts() {
+  const parts = [];
+  let cur = [];
+  for (let i = 0; i < split.n; i++) {
+    cur.push(i);
+    if (split.cuts.has(i) || i === split.n - 1) { parts.push(cur); cur = []; }
+  }
+  return parts;
+}
+
+function renderSplit() {
+  if (!split) return;
+  const el = $('#split-pages');
+  el.innerHTML = '';
+  const parts = splitParts();
+  parts.forEach((part, k) => part.forEach((i, j) => {
+    const cell = document.createElement('div');
+    cell.className = 'spage';
+    cell.style.setProperty('--part', PART_COLORS[k % PART_COLORS.length]);
+    cell.innerHTML = `<div class="sthumb"><img alt="Página ${i + 1}" src="${split.thumbs[i]}" draggable="false"></div>`
+      + `<span class="snum">${i + 1}</span>${j === 0 ? `<span class="spart">Parte ${k + 1}</span>` : ''}`;
+    if (i < split.n - 1) {
+      const cut = document.createElement('button');
+      const on = split.cuts.has(i);
+      cut.className = `cut${on ? ' on' : ''}`;
+      cut.setAttribute('aria-label', `${on ? 'Juntar' : 'Cortar'} entre a página ${i + 1} e a ${i + 2}`);
+      cut.innerHTML = SCISSORS;
+      cut.onclick = () => { if (on) split.cuts.delete(i); else split.cuts.add(i); renderSplit(); };
+      cell.appendChild(cut);
+    }
+    el.appendChild(cell);
+  }));
+  $('#split-summary').innerHTML = `<b>${split.n}</b> pág. → <b>${parts.length}</b> ficheiro${parts.length > 1 ? 's' : ''}`;
+  const go = $('#split-go');
+  go.disabled = parts.length < 2;
+  go.textContent = parts.length < 2 ? 'Escolhe onde cortar' : `Dividir em ${parts.length} ficheiros ↓`;
+}
+
+function setCuts(fn) {
+  if (!split) return;
+  split.cuts = new Set();
+  for (let i = 0; i < split.n - 1; i++) if (fn(i)) split.cuts.add(i);
+  renderSplit();
+}
+
+async function runSplit() {
+  if (!split) return;
+  const parts = splitParts();
+  if (parts.length < 2) return;
+  busy('A dividir…');
+  await nextFrame();
+  try {
+    const blobs = await splitPdf(split.bytes, parts);
+    const files = blobs.map((b, k) => {
+      const p = parts[k];
+      const range = p.length > 1 ? `p${p[0] + 1}-${p[p.length - 1] + 1}` : `p${p[0] + 1}`;
+      return new File([b], `${split.name}_${range}.pdf`, { type: 'application/pdf' });
+    });
+    busy(false);
+    showResult(files, files.map((f, k) => `${f.name} · ${parts[k].length} pág.`));
+  } catch (err) {
+    console.error(err);
+    busy(false);
+    toast(`Erro ao dividir: ${errMsg(err)}`);
+  }
+}
+
+// ---------------- Comprimir (PDFs and images) ----------------
+
+const baseName = (name) => name.replace(/\.[^.]+$/, '');
+
+function compressFlow(files) {
+  const total = files.reduce((t, f) => t + f.size, 0);
+  const largest = Math.max(...files.map((f) => f.size));
+  let saved = {};
+  try { saved = JSON.parse(localStorageGet('compressOpts') || '{}'); } catch (_) { /* ignore */ }
+  openModal((box, close) => {
+    const h = document.createElement('h3');
+    h.textContent = files.length === 1 ? `Comprimir ${files[0].name}` : `Comprimir ${files.length} ficheiros`;
+    box.appendChild(h);
+    const now = document.createElement('p');
+    now.textContent = `Agora: ${fmtSize(total)}${files.length > 1 ? ' no total' : ''}`;
+    box.appendChild(now);
+
+    const mode = segField(box, 'Objetivo', 'mode', [['size', 'Peso máximo'], ['res', 'Resolução']], saved.mode || 'size');
+
+    const sizeBox = document.createElement('div');
+    sizeBox.className = 'field-box';
+    const suggest = Math.max(0.1, Math.round((largest / 1048576 / 3) * 10) / 10);
+    sizeBox.innerHTML = `<label class="field" for="cmp-mb">Peso máximo${files.length > 1 ? ' por ficheiro' : ''}</label>
+      <div class="mb-input"><input id="cmp-mb" type="number" min="0.05" step="0.1" inputmode="decimal" value="${suggest}"><span>MB</span></div>`;
+    box.appendChild(sizeBox);
+
+    const resBox = document.createElement('div');
+    resBox.className = 'field-box';
+    const res = segField(resBox, 'Resolução', 'res', [['high', 'Alta'], ['medium', 'Média'], ['low', 'Baixa']], saved.res || 'medium');
+    box.appendChild(resBox);
+
+    if (files.some(isPdf)) {
+      const note = document.createElement('p');
+      note.className = 'note';
+      note.textContent = 'Nos PDFs, cada página passa a imagem: o texto deixa de ser selecionável.';
+      box.appendChild(note);
+    }
+    const sync = () => {
+      const m = segValue(mode);
+      sizeBox.hidden = m !== 'size';
+      resBox.hidden = m !== 'res';
+    };
+    mode.addEventListener('change', sync);
+    sync();
+
+    addButton(box, 'Comprimir', 'primary', () => {
+      const mb = parseFloat(String(box.querySelector('#cmp-mb').value).replace(',', '.'));
+      const opts = { mode: segValue(mode), res: segValue(res), mb: mb > 0 ? mb : suggest };
+      localStorageSet('compressOpts', JSON.stringify({ mode: opts.mode, res: opts.res }));
+      close();
+      runCompress(files, opts);
+    });
+    addButton(box, 'Cancelar', 'cancel', close);
+  });
+}
+
+async function runCompress(files, opts) {
+  const out = [];
+  const lines = [];
+  for (let k = 0; k < files.length; k++) {
+    const f = files[k];
+    const prefix = files.length > 1 ? `${k + 1}/${files.length} · ` : '';
+    busy(`${prefix}A comprimir…`);
+    await nextFrame();
+    try {
+      const r = isPdf(f)
+        ? await compressPdf(f, opts, (m) => busy(prefix + m))
+        : await compressImage(f, opts);
+      out.push(r.file);
+      const pct = Math.round((1 - r.file.size / f.size) * 100);
+      lines.push(`${f.name}: ${fmtSize(f.size)} → ${fmtSize(r.file.size)}${r.file !== f && pct > 0 ? ` (−${pct}%)` : ''}${r.note ? ` · ${r.note}` : ''}`);
+    } catch (err) {
+      console.error(err);
+      lines.push(`${f.name}: erro (${errMsg(err)})`);
+    }
+  }
+  busy(false);
+  if (out.length) showResult(out, lines);
+  else toast(lines[0] || 'Não foi possível comprimir.');
+}
+
+async function compressImage(file, { mode, mb, res }) {
+  const src = await blobToCanvas(file, 6000);
+  const name = `${baseName(file.name)}_comprimido.jpg`;
+  const longest = Math.max(src.width, src.height);
+  const enc = (scale, q) => {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(src.width * scale));
+    c.height = Math.max(1, Math.round(src.height * scale));
+    const x = c.getContext('2d');
+    x.fillStyle = '#fff';
+    x.fillRect(0, 0, c.width, c.height);
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(src, 0, 0, c.width, c.height);
+    return canvasToBlob(c, q);
+  };
+  const asFile = (b) => new File([b], name, { type: 'image/jpeg' });
+
+  if (mode === 'res') {
+    const maxSide = { high: 2400, medium: 1600, low: 1000 }[res];
+    const q = { high: 0.85, medium: 0.78, low: 0.7 }[res];
+    const b = await enc(Math.min(1, maxSide / longest), q);
+    return b.size >= file.size ? { file, note: 'já estava mais leve' } : { file: asFile(b) };
+  }
+  const target = mb * 1048576;
+  if (file.size <= target) return { file, note: 'já estava abaixo do limite' };
+  let smallest = null;
+  for (const s0 of [1, 0.8, 0.64, 0.5, 0.4, 0.3, 0.22, 0.16]) {
+    const s = Math.min(s0, 4000 / longest);
+    let lo = 0.3, hi = 0.92;
+    const low = await enc(s, lo);
+    if (!smallest || low.size < smallest.size) smallest = low;
+    if (low.size > target) continue;
+    let found = low;
+    for (let it = 0; it < 5; it++) {
+      const mid = (lo + hi) / 2;
+      const b = await enc(s, mid);
+      if (b.size <= target) { found = b; lo = mid; } else hi = mid;
+    }
+    return { file: asFile(found) };
+  }
+  return { file: asFile(smallest), note: `não deu para chegar a ${fmtSize(target)}` };
+}
+
+async function compressPdf(file, { mode, mb, res }, progress) {
+  const doc = await openPdf(file);
+  const name = `${baseName(file.name)}_comprimido.pdf`;
+  const asFile = (b) => new File([b], name, { type: 'application/pdf' });
+  const n = doc.numPages;
+  // renders every page once at `dpi` and encodes it at each quality
+  const renderLevel = async (dpi, qualities) => {
+    const per = qualities.map(() => []);
+    for (let i = 0; i < n; i++) {
+      progress(`Página ${i + 1} de ${n}…`);
+      const page = await doc.getPage(i + 1);
+      const vp = page.getViewport({ scale: 1 });
+      const { canvas, ptW, ptH } = await renderPdfPage(doc, i, (Math.max(vp.width, vp.height) / 72) * dpi);
+      for (let k = 0; k < qualities.length; k++) {
+        const b = await canvasToBlob(canvas, qualities[k]);
+        per[k].push({ data: new Uint8Array(await b.arrayBuffer()), ptW, ptH });
+      }
+      canvas.width = 0; canvas.height = 0;
+    }
+    return per;
+  };
+  const build = (pages) => buildMergedPdf(pages.map((p) => ({
+    type: 'image', data: p.data, pageW: p.ptW, pageH: p.ptH, x: 0, y: 0, w: p.ptW, h: p.ptH,
+  })));
+  try {
+    if (mode === 'res') {
+      const dpi = { high: 200, medium: 144, low: 96 }[res];
+      const q = { high: 0.82, medium: 0.72, low: 0.6 }[res];
+      const [pages] = await renderLevel(dpi, [q]);
+      const blob = await build(pages);
+      return blob.size >= file.size ? { file, note: 'já estava mais leve' } : { file: asFile(blob) };
+    }
+    const target = mb * 1048576;
+    if (file.size <= target) return { file, note: 'já estava abaixo do limite' };
+    const Q = [0.85, 0.72, 0.6, 0.48, 0.36];
+    let smallest = null;
+    for (const dpi of [150, 120, 96, 72, 56]) {
+      const per = await renderLevel(dpi, Q);
+      for (let k = 0; k < Q.length; k++) {
+        const est = per[k].reduce((t, p) => t + p.data.length, 0) + 1500 * n;
+        if (est > target) continue;
+        const blob = await build(per[k]);
+        if (blob.size <= target) return { file: asFile(blob) };
+      }
+      const last = per[Q.length - 1];
+      const est = last.reduce((t, p) => t + p.data.length, 0);
+      if (!smallest || est < smallest.est) smallest = { est, pages: last };
+    }
+    return { file: asFile(await build(smallest.pages)), note: `não deu para chegar a ${fmtSize(target)}` };
+  } finally {
+    doc.destroy();
   }
 }
 
@@ -941,13 +1248,20 @@ function fmtSize(bytes) {
   return bytes > 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB` : `${Math.round(bytes / 1024)} KB`;
 }
 
-function showResult(files) {
+function showResult(files, lines) {
   const total = files.reduce((s, f) => s + f.size, 0);
   const canShare = !!(navigator.canShare && navigator.canShare({ files }));
-  const title = files.length === 1 ? files[0].name : `${files.length} imagens`;
+  const allImages = files.every((f) => f.type.startsWith('image/'));
+  const title = files.length === 1 ? files[0].name : `${files.length} ${allImages ? 'imagens' : 'ficheiros'}`;
   openModal((box, close) => {
-    box.innerHTML = `<h3></h3><p>${fmtSize(total)}</p>`;
+    box.innerHTML = `<h3></h3><p>${fmtSize(total)}${files.length > 1 ? ' no total' : ''}</p>`;
     box.querySelector('h3').textContent = title;
+    if (lines && lines.length) {
+      const ul = document.createElement('ul');
+      ul.className = 'result-lines';
+      for (const l of lines) { const li = document.createElement('li'); li.textContent = l; ul.appendChild(li); }
+      box.appendChild(ul);
+    }
     const share = () => navigator.share({ files }).catch((e) => { if (e.name !== 'AbortError') toast('Não foi possível partilhar.'); });
     const dl = async () => {
       for (const f of files) { download(f); if (files.length > 1) await new Promise((r) => setTimeout(r, 350)); }
@@ -1154,8 +1468,8 @@ function setupReorder(grid) {
 // ---------------- branding ----------------
 
 function goHome() {
-  if (state.mode === 'cc') {
-    if (history.state?.view === 'cc') history.back(); else showView('doc', false);
+  if (state.mode !== 'doc') {
+    if (history.state?.view && history.state.view !== 'doc') history.back(); else showView('doc', false);
   }
   window.scrollTo(0, 0);
 }
@@ -1165,7 +1479,7 @@ function setupBranding() {
   // easter egg: the pink dot leads to the portfolio, after asking
   $('#logo-dot').onclick = () => choose('Visitar o portefólio do Carlos?', [
     { label: 'Sim, abrir carlosecosta.pt', primary: true, action: () => window.open('https://carlosecosta.pt', '_blank', 'noopener') },
-  ], 'Abre numa janela nova. O Scan. continua aqui.');
+  ], 'Abre numa janela nova. O SCAN continua aqui.');
 }
 
 // Home tiles fill the free height of the window, but never get taller than a bit
@@ -1176,7 +1490,8 @@ function sizeTiles() {
   const cols = getComputedStyle(tiles).gridTemplateColumns.split(' ').length || 4;
   const gap = parseFloat(getComputedStyle(tiles).columnGap) || 16;
   const tileW = (tiles.clientWidth - gap * (cols - 1)) / cols;
-  tiles.style.setProperty('--tiles-max', `${Math.round(tileW * 1.1)}px`);
+  const rows = Math.ceil(tiles.children.length / cols);
+  tiles.style.setProperty('--tiles-max', `${Math.round(rows * tileW * 0.85 + (rows - 1) * gap)}px`);
 }
 
 // ---------------- install guide ----------------
@@ -1253,7 +1568,15 @@ async function init() {
   $('#doc-clear').onclick = clearAll;
 
   // Cartão de Cidadão
-  $('#cc-back').onclick = () => (history.state?.view === 'cc' ? history.back() : showView('doc', false));
+  $('#cc-back').onclick = goHome;
+  $('#split-back').onclick = goHome;
+  $('#tile-split').onclick = () => pick('split');
+  $('#tile-compress').onclick = () => pick('compress');
+  $('#split-other').onclick = () => pick('split');
+  $('#split-go').onclick = runSplit;
+  $('#split-each').onclick = () => setCuts((i) => true);
+  $('#split-every').onclick = () => { const n = Math.max(1, parseInt($('#split-n').value, 10) || 1); setCuts((i) => (i + 1) % n === 0); };
+  $('#split-reset').onclick = () => setCuts(() => false);
   $('#cc-export').onclick = openExport;
   $('#cc-clear').onclick = clearAll;
   $('#cc-to-doc').onclick = ccToDoc;
@@ -1264,12 +1587,15 @@ async function init() {
   });
   window.addEventListener('popstate', () => {
     if (!$('#editor').hidden) return;
-    showView(history.state?.view === 'cc' ? 'cc' : 'doc', false);
+    const v = history.state?.view;
+    showView(v === 'cc' || (v === 'split' && split) ? v : 'doc', false);
   });
 
   $('#in-camera').onchange = onFiles;
   $('#in-import').onchange = onFiles;
   $('#in-merge').onchange = onFiles;
+  $('#in-split').onchange = onFiles;
+  $('#in-compress').onchange = onFiles;
 
   // drag & drop on desktop: PDFs are merged, images are scanned
   window.addEventListener('dragover', (e) => e.preventDefault());

@@ -85,7 +85,23 @@ export async function buildMergedPdf(items) {
       page.drawImage(img, { x: it.x, y: it.pageH - it.y - it.h, width: it.w, height: it.h });
     }
   }
-  out.setProducer('Scan.');
-  out.setCreator('Scan.');
+  out.setProducer('SCAN');
+  out.setCreator('SCAN');
   return new Blob([await out.save()], { type: 'application/pdf' });
+}
+
+// Splits a PDF into several, losslessly. parts: [[0,1,2],[3],[4,5]] (0-based page indexes).
+export async function splitPdf(bytes, parts) {
+  const { PDFDocument } = await loadPdfLib();
+  const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  const out = [];
+  for (const part of parts) {
+    const doc = await PDFDocument.create();
+    const pages = await doc.copyPages(src, part);
+    pages.forEach((p) => doc.addPage(p));
+    doc.setProducer('SCAN');
+    doc.setCreator('SCAN');
+    out.push(new Blob([await doc.save()], { type: 'application/pdf' }));
+  }
+  return out;
 }
