@@ -619,6 +619,8 @@ body:not(.has-doc) #home-view > .foot-info:has(+ #install-panel:not([hidden])) {
 }
 
 /* ---------- home: two groups (Digitalizar / Organizar) that open into 3 tiles ---------- */
+/* The header is always one row at the top: icon, name (+ subtitle), arrow. Only sizes
+   change between states, so nothing has to jump while the rectangles resize. */
 body:not(.has-doc) .groups {
   display: flex; gap: 16px; margin-bottom: 24px;
   flex: 1 1 auto; min-height: 300px;
@@ -633,20 +635,25 @@ body:not(.has-doc) .group {
   transition: transform .08s, box-shadow .08s;
 }
 .group-head {
+  --ic: clamp(64px, 6vw, 104px);
+  --pad: clamp(16px, 1.6vw, 26px);
   flex: 1 1 auto;
-  display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
-  position: relative;
-  padding: clamp(16px, 1.6vw, 28px);
+  display: flex; flex-direction: row; align-items: flex-start; gap: clamp(12px, 1.2vw, 20px);
+  padding: var(--pad);
   background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
   border-radius: inherit;
+  position: relative;
 }
-.group-head .tile-icon { width: clamp(64px, 6vw, 112px); height: clamp(64px, 6vw, 112px); }
-.group-head .tile-text b { font-size: clamp(30px, 3.6vw, 60px); line-height: 1; }
-.group-head .tile-text small { font-size: clamp(14px, 1.2vw, 20px); }
+.group-head .tile-icon { width: var(--ic); height: var(--ic); }
+.group-head .tile-text { min-height: var(--ic); justify-content: center; }
+.group-head .tile-text b { font-size: clamp(30px, 3.4vw, 56px); line-height: 1; white-space: nowrap; }
+.group-head .tile-text small { font-size: clamp(14px, 1.15vw, 19px); }
 .group-chev {
-  position: absolute; top: clamp(16px, 1.6vw, 28px); right: clamp(16px, 1.6vw, 28px);
-  width: 40px; height: 40px; display: grid; place-items: center;
+  --cs: 40px;
+  flex: none; margin-left: auto; margin-top: calc((var(--ic) - var(--cs)) / 2);
+  width: var(--cs); height: var(--cs); display: grid; place-items: center;
   background: var(--paper); border: var(--b); border-radius: 50%;
+  transition: opacity .5s ease;
 }
 .group-chev svg { width: 22px; height: 22px; transition: transform .8s cubic-bezier(.65, 0, .35, 1); }
 body:not(.has-doc) .group.open .group-chev svg { transform: rotate(180deg); }
@@ -658,37 +665,31 @@ body:not(.has-doc) .group-tiles { display: none; }
 }
 body:not(.has-doc) .group:not(.open):active { transform: translate(5px, 5px); box-shadow: 0 0 0 var(--ink); transition-duration: .04s; }
 
-/* open group: slim header on top, its 3 tiles below; the other group shrinks */
+/* open group: slim header, its 3 tiles below; the other group shrinks */
 body:not(.has-doc) .group.open { flex-grow: 4; background: color-mix(in srgb, var(--gc) 40%, #fff); }
 .group.c-yellow { --gc: var(--yellow); }
 .group.c-green { --gc: var(--green); }
-body:not(.has-doc) .group.open .group-head {
-  flex: none; flex-direction: row; align-items: center; gap: 12px;
-  padding: 12px clamp(16px, 1.6vw, 24px);
-}
-body:not(.has-doc) .group.open .group-head .tile-icon { width: 44px; height: 44px; border-width: 2.5px; border-radius: 10px; }
-body:not(.has-doc) .group.open .group-head .tile-text b { font-size: clamp(22px, 2vw, 30px); }
-body:not(.has-doc) .group.open .group-head .tile-text small { display: none; }
-body:not(.has-doc) .group.open .group-chev { position: static; margin-left: auto; width: 36px; height: 36px; }
+body:not(.has-doc) .groups.has-open .group-head { --ic: 44px; --pad: 12px clamp(16px, 1.6vw, 24px); gap: 12px; }
+body:not(.has-doc) .group.open .group-head { flex: none; }
+body:not(.has-doc) .groups.has-open .group-head .tile-icon { border-width: 2.5px; border-radius: 10px; }
+body:not(.has-doc) .groups.has-open .group-head .tile-text b { font-size: clamp(22px, 2vw, 30px); }
+body:not(.has-doc) .groups.has-open .group-head .tile-text small { display: none; }
+/* the squeezed group's arrow fades out of the way instead of taking room */
+body:not(.has-doc) .groups.has-open .group:not(.open) .group-chev { position: absolute; right: 14px; opacity: 0; pointer-events: none; }
 body:not(.has-doc) .group.open .group-tiles {
   display: grid; flex: 1 1 auto;
   padding: 0 clamp(16px, 1.6vw, 24px) clamp(18px, 1.6vw, 26px);
 }
-/* the closed one, when the other is open, keeps only icon + name */
-body:not(.has-doc) .groups.has-open .group:not(.open) .tile-text small { display: none; }
-body:not(.has-doc) .groups.has-open .group:not(.open) .tile-text b { font-size: clamp(22px, 2.2vw, 34px); }
-body:not(.has-doc) .groups.has-open .group:not(.open) .group-chev { display: none; }
 
 @media (max-width: 759px) {
   body:not(.has-doc) .groups { flex-direction: column; gap: 14px; }
-  body:not(.has-doc) .group-head .tile-icon { width: 60px; height: 60px; }
+  body:not(.has-doc) .group-head { --ic: 60px; --pad: 16px; }
   body:not(.has-doc) .group-head .tile-text b { font-size: 32px; }
   body:not(.has-doc) .group-head .tile-text small { font-size: 14px; }
-  body:not(.has-doc) .group-chev { width: 36px; height: 36px; }
+  body:not(.has-doc) .group-chev { --cs: 36px; }
+  body:not(.has-doc) .groups.has-open .group-head { --ic: 40px; --pad: 10px 14px; }
+  body:not(.has-doc) .groups.has-open .group-head .tile-text b { font-size: 22px; }
   body:not(.has-doc) .group.open { flex: 1 1 auto; }
   body:not(.has-doc) .groups.has-open .group:not(.open) { flex: none; }
-  body:not(.has-doc) .groups.has-open .group:not(.open) .group-head { flex-direction: row; align-items: center; justify-content: flex-start; padding: 10px 14px; gap: 12px; }
-  body:not(.has-doc) .groups.has-open .group:not(.open) .tile-icon { width: 40px; height: 40px; border-width: 2.5px; border-radius: 10px; }
-  body:not(.has-doc) .groups.has-open .group:not(.open) .tile-text b { font-size: 21px; }
   body:not(.has-doc) .group.open .group-tiles { padding: 0 14px 16px; }
 }
