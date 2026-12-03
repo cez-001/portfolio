@@ -138,7 +138,6 @@ function render() {
   $('#split-view').hidden = state.mode !== 'split';
   renderPages();
   renderCC();
-  sizeTiles();
 }
 
 // mode: 'doc' = home, 'cc' = Cartão de Cidadão screen. Uses history so the
@@ -1385,16 +1384,41 @@ function setupBranding() {
   ], 'Abre numa janela nova. O SCAN continua aqui.');
 }
 
-// Home tiles fill the free height of the window, but never get taller than a bit
-// more than they are wide (so very tall windows don't produce stretched columns).
-function sizeTiles() {
-  const tiles = $('.tiles');
-  if (!tiles) return;
-  const cols = getComputedStyle(tiles).gridTemplateColumns.split(' ').length || 4;
-  const gap = parseFloat(getComputedStyle(tiles).columnGap) || 16;
-  const tileW = (tiles.clientWidth - gap * (cols - 1)) / cols;
-  const rows = Math.ceil(tiles.children.length / cols);
-  tiles.style.setProperty('--tiles-max', `${Math.round(rows * tileW * 0.85 + (rows - 1) * gap)}px`);
+// Home: two groups (Digitalizar / Organizar). Opening one closes the other;
+// its rectangle "pops" like a bubble splitting into its three tiles.
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+function openGroup(name) {
+  const groups = $('.groups');
+  const current = groups.querySelector('.group.open')?.dataset.group || '';
+  const next = name === current ? '' : name;
+  groups.querySelectorAll('.group').forEach((g) => {
+    const on = g.dataset.group === next;
+    g.classList.toggle('open', on);
+    g.querySelector('.group-head').setAttribute('aria-expanded', String(on));
+  });
+  groups.classList.toggle('has-open', !!next);
+  if (next) bubbleSplit(groups.querySelector(`.group[data-group="${next}"]`));
+}
+
+function bubbleSplit(group) {
+  if (reduceMotion.matches || document.body.classList.contains('has-doc') || !group.animate) return;
+  const box = group.querySelector('.group-tiles').getBoundingClientRect();
+  const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+  const d = Math.min(box.width, box.height) * 0.42;
+  group.animate([{ transform: 'scale(.97)' }, { transform: 'scale(1.01)', offset: .55 }, { transform: 'none' }],
+    { duration: 380, easing: 'ease-out' });
+  [...group.querySelectorAll('.tile')].forEach((t, i) => {
+    const r = t.getBoundingClientRect();
+    const dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
+    const sx = d / r.width, sy = d / r.height;
+    t.animate([
+      { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, borderRadius: '50%', opacity: 0, boxShadow: '0 0 0 #111' },
+      { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, borderRadius: '50%', opacity: 1, offset: .12 },
+      { borderRadius: '30%', offset: .55 },
+      { transform: 'none', borderRadius: '14px', opacity: 1, boxShadow: '5px 5px 0 #111' },
+    ], { duration: 620, delay: i * 45, easing: 'cubic-bezier(.3, 1.45, .55, 1)', fill: 'backwards' });
+  });
 }
 
 // ---------------- install guide ----------------
@@ -1461,6 +1485,7 @@ async function init() {
   setupReorder($('#pages'));
 
   // home
+  document.querySelectorAll('.group-head').forEach((h) => { h.onclick = () => openGroup(h.closest('.group').dataset.group); });
   $('#tile-scan').onclick = () => pick('camera', 'doc');
   $('#tile-import').onclick = () => pick('import', 'doc');
   $('#tile-merge').onclick = () => pick('merge', 'doc');
@@ -1511,7 +1536,7 @@ async function init() {
     if (imgs.length) addFiles(imgs, !state.front ? 'front' : !state.back ? 'back' : 'front', false);
   });
 
-  window.addEventListener('resize', () => { fitTagline(); sizeTiles(); });
+  window.addEventListener('resize', fitTagline);
   if (document.fonts) document.fonts.ready.then(fitTagline);
 
   await restore();
@@ -1520,7 +1545,6 @@ async function init() {
   history.replaceState({ view: 'doc' }, '', location.pathname + location.search);
   if (wantCC) showView('cc'); else render();
   fitTagline();
-  sizeTiles();
   if (isTouch) $('#doc-hint').textContent = 'Mantém uma página premida e arrasta para mudar a ordem. Toca para editar ou apagar.';
 
   // no offline cache while developing locally (it would serve stale files)

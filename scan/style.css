@@ -89,10 +89,6 @@ b, strong { font-weight: 700; }
 }
 /* home fills the window so the footer sits at the very bottom */
 #home-view { min-height: 100dvh; display: flex; flex-direction: column; }
-/* empty home: the tiles take the free height between the logo and the footer */
-@media (min-width: 760px) {
-  body:not(.has-doc) .tiles { flex: 1 1 auto; min-height: 340px; max-height: var(--tiles-max, 70vh); }
-}
 
 /* ---------- hero ---------- */
 .hero { margin: 6px 4px 24px; }
@@ -119,11 +115,11 @@ b, strong { font-weight: 700; }
 }
 
 /* ---------- tiles ---------- */
-.tiles {
+.group-tiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
   gap: 16px;
-  margin-bottom: 24px;
 }
 
 .tile {
@@ -158,8 +154,10 @@ b, strong { font-weight: 700; }
 .lbl-short { display: none; }
 
 /* With pages in the document the tiles shrink to one quiet row. */
-.has-doc .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 20px; }
-@media (min-width: 900px) { .has-doc .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.has-doc .groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 10px; margin-bottom: 20px; }
+@media (min-width: 900px) { .has-doc .groups { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.has-doc .group, .has-doc .group-tiles { display: contents; }
+.has-doc .group-head { display: none; }
 .has-doc .tile {
   aspect-ratio: auto;
   min-height: 0;
@@ -492,13 +490,11 @@ b, strong { font-weight: 700; }
 }
 
 /* main tiles press down like real buttons */
-.tiles .tile:active { transform: translate(5px, 5px); box-shadow: 0 0 0 var(--ink); transition-duration: .04s; }
-.has-doc .tiles .tile:active { transform: translate(3px, 3px); }
+.groups .tile:active { transform: translate(5px, 5px); box-shadow: 0 0 0 var(--ink); transition-duration: .04s; }
+.has-doc .groups .tile:active { transform: translate(3px, 3px); }
 
 .foot .heart { width: 13px; height: 13px; vertical-align: -2px; margin-left: 2px; }
 
-/* every row of tiles gets the same height */
-.tiles { grid-auto-rows: 1fr; }
 
 /* easter egg: the pink dot is a (quiet) button */
 .logo-dot {
@@ -540,7 +536,7 @@ body:not(.has-doc) #home-view > .foot-info:has(+ #install-panel:not([hidden])) {
 
 /* ---------- phones: full-width horizontal tiles, stacked ---------- */
 @media (max-width: 759px) {
-  body:not(.has-doc) .tiles { grid-template-columns: 1fr; gap: 12px; }
+  body:not(.has-doc) .group-tiles { grid-template-columns: 1fr; grid-auto-rows: auto; gap: 12px; }
   body:not(.has-doc) .tile {
     flex-direction: row; align-items: center; justify-content: flex-start;
     min-height: 0; padding: 12px 14px; gap: 14px;
@@ -548,8 +544,6 @@ body:not(.has-doc) #home-view > .foot-info:has(+ #install-panel:not([hidden])) {
   body:not(.has-doc) .tile-icon { width: 48px; height: 48px; }
   body:not(.has-doc) .tile-text b { font-size: 19px; }
   body:not(.has-doc) .tile-text small { font-size: 13px; }
-  /* a little air between the scan tools and the document tools */
-  body:not(.has-doc) .tiles > :nth-child(4) { margin-top: 10px; }
 }
 
 /* easter egg dot reacts to the mouse */
@@ -623,4 +617,79 @@ body:not(.has-doc) #home-view > .foot-info:has(+ #install-panel:not([hidden])) {
 .result-lines li {
   font-size: 13px; font-weight: 600; background: var(--paper);
   border: 2px solid var(--ink); border-radius: 10px; padding: 6px 10px; word-break: break-word;
+}
+
+/* ---------- home: two groups (Digitalizar / Organizar) that open into 3 tiles ---------- */
+body:not(.has-doc) .groups {
+  display: flex; gap: 16px; margin-bottom: 24px;
+  flex: 1 1 auto; min-height: 300px;
+}
+@media (min-width: 760px) {
+  body:not(.has-doc) .groups { min-height: 340px; max-height: min(72vh, 44vw); }
+}
+body:not(.has-doc) .group {
+  flex: 1 1 0; min-width: 0;
+  display: flex; flex-direction: column;
+  border: var(--b); border-radius: var(--r); box-shadow: var(--sh);
+  transition: transform .08s, box-shadow .08s;
+}
+.group-head {
+  flex: 1 1 auto;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+  position: relative;
+  padding: clamp(16px, 1.6vw, 28px);
+  background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  border-radius: inherit;
+}
+.group-head .tile-icon { width: clamp(64px, 6vw, 112px); height: clamp(64px, 6vw, 112px); }
+.group-head .tile-text b { font-size: clamp(30px, 3.6vw, 60px); line-height: 1; }
+.group-head .tile-text small { font-size: clamp(14px, 1.2vw, 20px); }
+.group-chev {
+  position: absolute; top: clamp(16px, 1.6vw, 28px); right: clamp(16px, 1.6vw, 28px);
+  width: 40px; height: 40px; display: grid; place-items: center;
+  background: var(--paper); border: var(--b); border-radius: 50%;
+  transition: transform .25s ease;
+}
+.group-chev svg { width: 22px; height: 22px; }
+body:not(.has-doc) .group-tiles { display: none; }
+
+/* closed group: the whole rectangle is a button */
+@media (hover: hover) {
+  body:not(.has-doc) .group:not(.open):hover { transform: translate(-1px, -1px); box-shadow: 7px 7px 0 var(--ink); }
+}
+body:not(.has-doc) .group:not(.open):active { transform: translate(5px, 5px); box-shadow: 0 0 0 var(--ink); transition-duration: .04s; }
+
+/* open group: slim header on top, its 3 tiles below; the other group shrinks */
+body:not(.has-doc) .group.open { flex-grow: 4; background: color-mix(in srgb, var(--gc) 40%, #fff); }
+.group.c-yellow { --gc: var(--yellow); }
+.group.c-green { --gc: var(--green); }
+body:not(.has-doc) .group.open .group-head {
+  flex: none; flex-direction: row; align-items: center; gap: 12px;
+  padding: 12px clamp(16px, 1.6vw, 24px);
+}
+body:not(.has-doc) .group.open .group-head .tile-icon { width: 44px; height: 44px; border-width: 2.5px; border-radius: 10px; }
+body:not(.has-doc) .group.open .group-head .tile-text b { font-size: clamp(22px, 2vw, 30px); }
+body:not(.has-doc) .group.open .group-head .tile-text small { display: none; }
+body:not(.has-doc) .group.open .group-chev { position: static; margin-left: auto; transform: rotate(180deg); width: 36px; height: 36px; }
+body:not(.has-doc) .group.open .group-tiles {
+  display: grid; flex: 1 1 auto;
+  padding: 0 clamp(16px, 1.6vw, 24px) clamp(18px, 1.6vw, 26px);
+}
+/* the closed one, when the other is open, keeps only icon + name */
+body:not(.has-doc) .groups.has-open .group:not(.open) .tile-text small { display: none; }
+body:not(.has-doc) .groups.has-open .group:not(.open) .tile-text b { font-size: clamp(22px, 2.2vw, 34px); }
+body:not(.has-doc) .groups.has-open .group:not(.open) .group-chev { display: none; }
+
+@media (max-width: 759px) {
+  body:not(.has-doc) .groups { flex-direction: column; gap: 14px; }
+  body:not(.has-doc) .group-head .tile-icon { width: 60px; height: 60px; }
+  body:not(.has-doc) .group-head .tile-text b { font-size: 32px; }
+  body:not(.has-doc) .group-head .tile-text small { font-size: 14px; }
+  body:not(.has-doc) .group-chev { width: 36px; height: 36px; }
+  body:not(.has-doc) .group.open { flex: 1 1 auto; }
+  body:not(.has-doc) .groups.has-open .group:not(.open) { flex: none; }
+  body:not(.has-doc) .groups.has-open .group:not(.open) .group-head { flex-direction: row; align-items: center; justify-content: flex-start; padding: 10px 14px; gap: 12px; }
+  body:not(.has-doc) .groups.has-open .group:not(.open) .tile-icon { width: 40px; height: 40px; border-width: 2.5px; border-radius: 10px; }
+  body:not(.has-doc) .groups.has-open .group:not(.open) .tile-text b { font-size: 21px; }
+  body:not(.has-doc) .group.open .group-tiles { padding: 0 14px 16px; }
 }
