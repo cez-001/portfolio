@@ -1394,7 +1394,7 @@ const GROUP_EASE = 'cubic-bezier(.65, 0, .35, 1)';
 let groupBusy = false;
 
 // A frozen copy of something that is about to disappear, left in place to fade out.
-function fadeGhost(el, group, duration) {
+function fadeGhost(el, group, duration, shrink = 1) {
   const r = el.getBoundingClientRect(), g = group.getBoundingClientRect();
   if (!r.width) return null;
   const ghost = el.cloneNode(true);
@@ -1403,12 +1403,13 @@ function fadeGhost(el, group, duration) {
   ghost.setAttribute('aria-hidden', 'true');
   ghost.inert = true;
   Object.assign(ghost.style, {
-    position: 'absolute', margin: '0', pointerEvents: 'none', zIndex: '1',
+    position: 'absolute', margin: '0', pointerEvents: 'none', zIndex: '0', transformOrigin: '50% 0',
     left: `${r.left - g.left - group.clientLeft}px`, top: `${r.top - g.top - group.clientTop}px`,
     width: `${r.width}px`, height: `${r.height}px`, display: getComputedStyle(el).display,
   });
   group.appendChild(ghost);
-  const anim = ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration, easing: 'cubic-bezier(.33, 0, .67, 1)', fill: 'forwards' });
+  const anim = ghost.animate([{ opacity: 1 }, { opacity: 0, transform: `scale(${shrink})` }],
+    { duration, easing: 'cubic-bezier(.33, 0, .67, 1)', fill: 'forwards' });
   anim.finished.catch(() => {}).then(() => ghost.remove());
   return anim;
 }
@@ -1445,7 +1446,8 @@ async function openGroup(name) {
     all.forEach((g) => {
       g.style.position = 'relative';
       g.style.overflow = 'hidden';
-      if (g === currentEl) ghosts.push(fadeGhost(g.querySelector('.group-tiles'), g, GROUP_MS * 0.5));
+      // closing: the header grows into the tiles' space, so they leave a little sooner
+      if (g === currentEl) ghosts.push(fadeGhost(g.querySelector('.group-tiles'), g, GROUP_MS * (next ? 0.5 : 0.45), 0.97));
       // the subtitles only show while both are closed: fade them out when one opens
       if (!currentEl && next) ghosts.push(fadeGhost(parts(g)[2], g, GROUP_MS * 0.4));
     });

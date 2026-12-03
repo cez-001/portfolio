@@ -642,7 +642,7 @@ body:not(.has-doc) .group {
   padding: var(--pad);
   background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
   border-radius: inherit;
-  position: relative;
+  position: relative; z-index: 1; /* above the tiles that are fading out */
 }
 .group-head .tile-icon { width: var(--ic); height: var(--ic); }
 .group-head .tile-text { min-height: var(--ic); justify-content: center; }
