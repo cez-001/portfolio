@@ -243,7 +243,7 @@ function fitCallout() {
   const avail = callout.clientWidth - (icon ? icon.offsetWidth + 14 : 0);
   const tw = title.getBoundingClientRect().width;
   if (lineW <= avail + 1 && tw) {
-    title.style.fontSize = `${Math.max(16, Math.min(44, (20 * lineW) / tw))}px`;
+    title.style.fontSize = `${Math.max(14, Math.min(22, (20 * lineW) / tw))}px`;
   } else {
     box.classList.remove('fit');
     title.style.fontSize = '';
@@ -1384,40 +1384,53 @@ function setupBranding() {
   ], 'Abre numa janela nova. O SCAN continua aqui.');
 }
 
-// Home: two groups (Digitalizar / Organizar). Opening one closes the other;
-// its rectangle "pops" like a bubble splitting into its three tiles.
+// Home: two groups (Digitalizar / Organizar). Opening one closes the other.
+// The tiles of the open group fade out; the new ones drift gently out of the
+// centre of their rectangle and fade in, one after the other.
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let groupBusy = false;
 
-function openGroup(name) {
+async function openGroup(name) {
+  if (groupBusy) return;
   const groups = $('.groups');
-  const current = groups.querySelector('.group.open')?.dataset.group || '';
+  const currentEl = groups.querySelector('.group.open');
+  const current = currentEl?.dataset.group || '';
   const next = name === current ? '' : name;
-  groups.querySelectorAll('.group').forEach((g) => {
-    const on = g.dataset.group === next;
-    g.classList.toggle('open', on);
-    g.querySelector('.group-head').setAttribute('aria-expanded', String(on));
-  });
-  groups.classList.toggle('has-open', !!next);
-  if (next) bubbleSplit(groups.querySelector(`.group[data-group="${next}"]`));
+  const animate = !reduceMotion.matches && !document.body.classList.contains('has-doc') && !!groups.animate;
+  groupBusy = true;
+  try {
+    if (animate && currentEl) {
+      const fades = [...currentEl.querySelectorAll('.tile')].map((t) =>
+        t.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.97)' }], { duration: 200, easing: 'ease-in', fill: 'forwards' }));
+      await Promise.all(fades.map((f) => f.finished));
+      fades.forEach((f) => f.cancel());
+    }
+    groups.querySelectorAll('.group').forEach((g) => {
+      const on = g.dataset.group === next;
+      g.classList.toggle('open', on);
+      g.querySelector('.group-head').setAttribute('aria-expanded', String(on));
+    });
+    groups.classList.toggle('has-open', !!next);
+    if (animate) {
+      groups.querySelectorAll('.group-head').forEach((h) =>
+        h.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' }));
+      if (next) bubbleIn(groups.querySelector(`.group[data-group="${next}"]`));
+    }
+  } finally {
+    groupBusy = false;
+  }
 }
 
-function bubbleSplit(group) {
-  if (reduceMotion.matches || document.body.classList.contains('has-doc') || !group.animate) return;
+function bubbleIn(group) {
   const box = group.querySelector('.group-tiles').getBoundingClientRect();
   const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
-  const d = Math.min(box.width, box.height) * 0.42;
-  group.animate([{ transform: 'scale(.97)' }, { transform: 'scale(1.01)', offset: .55 }, { transform: 'none' }],
-    { duration: 380, easing: 'ease-out' });
   [...group.querySelectorAll('.tile')].forEach((t, i) => {
     const r = t.getBoundingClientRect();
-    const dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
-    const sx = d / r.width, sy = d / r.height;
+    const dx = (cx - (r.left + r.width / 2)) * 0.18, dy = (cy - (r.top + r.height / 2)) * 0.18;
     t.animate([
-      { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, borderRadius: '50%', opacity: 0, boxShadow: '0 0 0 #111' },
-      { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, borderRadius: '50%', opacity: 1, offset: .12 },
-      { borderRadius: '30%', offset: .55 },
-      { transform: 'none', borderRadius: '14px', opacity: 1, boxShadow: '5px 5px 0 #111' },
-    ], { duration: 620, delay: i * 45, easing: 'cubic-bezier(.3, 1.45, .55, 1)', fill: 'backwards' });
+      { opacity: 0, transform: `translate(${dx}px, ${dy}px) scale(.94)`, borderRadius: '28px' },
+      { opacity: 1, transform: 'none', borderRadius: '14px' },
+    ], { duration: 560, delay: 60 + i * 70, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'backwards' });
   });
 }
 
