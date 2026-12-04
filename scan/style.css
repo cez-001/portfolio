@@ -695,7 +695,19 @@ body:not(.has-doc) .group.open .group-tiles {
   body:not(.has-doc) .group.open .group-tiles { padding: 0 14px 16px; }
 }
 
-/* Organizar has four tools */
+/* Organizar has four tools: one row when there is room, 2 × 2 otherwise */
 @media (min-width: 760px) {
+  body:not(.has-doc) #grp-org .group-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1100px) {
   body:not(.has-doc) #grp-org .group-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Tile labels never wrap: one line each (app.js shrinks the type to fit), so every
+   title in a row sits at the same height. */
+.groups .tile .tile-text b, .groups .tile .tile-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.group-head .tile-text { min-width: 0; }
+/* mid widths: the squeezed group keeps a little more room for its name */
+@media (min-width: 760px) and (max-width: 1099px) {
+  body:not(.has-doc) .group.open { flex-grow: 3; }
 }

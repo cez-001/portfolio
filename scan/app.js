@@ -139,6 +139,7 @@ function render() {
   $('#split-view').hidden = state.mode !== 'split';
   renderPages();
   renderCC();
+  fitTileText();
 }
 
 // mode: 'doc' = home, 'cc' = Cartão de Cidadão screen. Uses history so the
@@ -740,22 +741,26 @@ function convertFlow(file) {
     const imgBox = document.createElement('div');
     box.appendChild(imgBox);
     const imgFmt = segField(imgBox, 'Formato da imagem', 'imgFormat', [['jpg', 'JPEG'], ['png', 'PNG']], saved.imgFormat || 'jpg');
+    const ocrBox = document.createElement('div');
+    box.appendChild(ocrBox);
+    const ocr = segField(ocrBox, 'Páginas digitalizadas', 'ocr', [['on', 'Reconhecer texto'], ['off', 'Manter como imagem']], saved.ocr || 'on');
     const note = document.createElement('p');
     note.className = 'note';
     box.appendChild(note);
     const sync = () => {
       const f = segValue(fmt);
       imgBox.hidden = f !== 'img';
+      ocrBox.hidden = f === 'img';
       note.textContent = {
-        epub: 'Para ler num e-reader ou no Livros: o texto ajusta-se ao ecrã. Funciona melhor com PDFs de texto a uma coluna. Páginas digitalizadas entram como imagem.',
-        docx: 'Texto editável, com títulos e imagens. A paginação e o aspeto exato do PDF não se mantêm. Páginas digitalizadas entram como imagem.',
+        epub: 'Para ler num e-reader ou no Livros: o texto ajusta-se ao ecrã. Funciona melhor com PDFs a uma coluna. Nas páginas digitalizadas o texto é reconhecido (OCR) no dispositivo; na primeira vez descarrega ~9 MB.',
+        docx: 'Texto editável, com títulos e imagens. A paginação e o aspeto exato do PDF não se mantêm. Nas páginas digitalizadas o texto é reconhecido (OCR) no dispositivo; na primeira vez descarrega ~9 MB.',
         img: 'Uma imagem por página, com cerca de 200 dpi (A4).',
       }[f];
     };
     fmt.addEventListener('change', sync);
     sync();
     addButton(box, 'Converter', 'primary', () => {
-      const opts = { format: segValue(fmt), imgFormat: segValue(imgFmt) };
+      const opts = { format: segValue(fmt), imgFormat: segValue(imgFmt), ocr: segValue(ocr) };
       localStorageSet('convertOpts', JSON.stringify(opts));
       close();
       runConvert(file, opts);
@@ -778,17 +783,20 @@ async function runConvert(file, opts) {
       busy(false);
       return showResult(files);
     }
-    const an = await analyzePdf(file, busy);
+    const an = await analyzePdf(file, busy, { ocr: opts.ocr !== 'off' });
     const out = opts.format === 'epub' ? await buildEpub(an, busy) : await buildDocx(an, busy);
     busy(false);
     const lines = [];
     const paras = an.blocks.filter((b) => b.t === 'p').length;
     const heads = an.blocks.filter((b) => b.t === 'h').length;
     if (an.scanned === an.pages) {
-      lines.push('Este PDF é digitalizado (só imagens, sem texto): as páginas entram como imagens, por isso o texto não é editável nem se ajusta ao ecrã.');
+      lines.push(an.ocrFailed
+        ? 'Não foi possível carregar o reconhecimento de texto (é preciso internet na primeira vez). As páginas entram como imagens.'
+        : 'Este PDF é digitalizado e não foi reconhecido texto: as páginas entram como imagens.');
     } else {
       lines.push(`${an.pages} página${an.pages > 1 ? 's' : ''} · ${heads} título${heads === 1 ? '' : 's'} · ${paras} parágrafo${paras === 1 ? '' : 's'}${an.images ? ` · ${an.images} imagem${an.images === 1 ? '' : 'ns'}` : ''}`);
-      if (an.scanned) lines.push(`${an.scanned} página${an.scanned > 1 ? 's' : ''} sem texto (digitalizada${an.scanned > 1 ? 's' : ''}) entra${an.scanned > 1 ? 'm' : ''} como imagem.`);
+      if (an.ocrPages) lines.push(`${an.ocrPages === an.pages ? 'Todo o texto' : `Texto de ${an.ocrPages} página${an.ocrPages > 1 ? 's' : ''}`} reconhecido por OCR: revê, pode ter alguns erros.`);
+      if (an.scanned) lines.push(`${an.scanned} página${an.scanned > 1 ? 's' : ''} sem texto reconhecível entra${an.scanned > 1 ? 'm' : ''} como imagem.`);
     }
     showResult([out], lines);
   } catch (err) {
@@ -1458,6 +1466,38 @@ function setupBranding() {
   ], 'Abre numa janela nova. O SCAN continua aqui.');
 }
 
+// Tile labels stay on one line: when a title or a description is wider than its
+// tile, the type of that row of tiles shrinks (all tiles together, so they match).
+function fitTileText() {
+  const tiles = [...document.querySelectorAll('.groups .tile')].filter((t) => t.offsetParent);
+  const sets = new Map(); // tiles shown together share one size
+  for (const t of tiles) {
+    const key = document.body.classList.contains('has-doc') ? 'doc' : t.closest('.group').dataset.group;
+    if (!sets.has(key)) sets.set(key, []);
+    sets.get(key).push(t);
+  }
+  // the name in each group's header also stays on one line (e.g. the squeezed group)
+  if (!document.body.classList.contains('has-doc')) {
+    for (const b of document.querySelectorAll('.group-head .tile-text b')) {
+      b.style.fontSize = '';
+      const ratio = (b.parentElement.clientWidth - 1) / b.scrollWidth;
+      if (ratio < 1) b.style.fontSize = `${Math.max(13, Math.floor(parseFloat(getComputedStyle(b).fontSize) * ratio * 10) / 10)}px`;
+    }
+  }
+  for (const group of sets.values()) {
+    for (const sel of ['b', 'small']) {
+      const els = group.map((t) => t.querySelector(`.tile-text ${sel}`)).filter((el) => el && el.offsetParent);
+      els.forEach((el) => { el.style.fontSize = ''; });
+      if (!els.length) continue;
+      const base = parseFloat(getComputedStyle(els[0]).fontSize);
+      const ratio = Math.min(1, ...els.map((el) => (el.clientWidth - 1) / el.scrollWidth));
+      // never below a readable size (the layout gives the tiles room before that)
+      const min = sel === 'b' ? (document.body.classList.contains('has-doc') ? 10 : 15) : 11;
+      if (ratio < 1) els.forEach((el) => { el.style.fontSize = `${Math.max(min, Math.floor(base * ratio * 10) / 10)}px`; });
+    }
+  }
+}
+
 // Home: two groups (Digitalizar / Organizar). Opening one closes the other.
 // Everything happens in one movement on a slow S-curve: the rectangles resize
 // (the one that opens pushes and squeezes the other), their colours blend, the
@@ -1503,7 +1543,7 @@ async function openGroup(name) {
     });
     groups.classList.toggle('has-open', !!next);
   };
-  if (!animate) return apply();
+  if (!animate) { apply(); fitTileText(); return; }
 
   groupBusy = true;
   try {
@@ -1526,6 +1566,7 @@ async function openGroup(name) {
       if (!currentEl && next) ghosts.push(fadeGhost(parts(g)[2], g, GROUP_MS * 0.4));
     });
     apply();
+    fitTileText();
     // ghosts are absolutely positioned, so they do not change the measured layout
     const after = all.map(snap);
 
@@ -1694,8 +1735,8 @@ async function init() {
     if (imgs.length) addFiles(imgs, !state.front ? 'front' : !state.back ? 'back' : 'front', false);
   });
 
-  window.addEventListener('resize', fitTagline);
-  if (document.fonts) document.fonts.ready.then(fitTagline);
+  window.addEventListener('resize', () => { fitTagline(); fitTileText(); });
+  if (document.fonts) document.fonts.ready.then(() => { fitTagline(); fitTileText(); });
 
   await restore();
   const wantCC = state.mode === 'cc' || location.hash === '#cc';
