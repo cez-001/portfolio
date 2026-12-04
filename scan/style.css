@@ -436,6 +436,10 @@ b, strong { font-weight: 700; }
 }
 .modal-box .opt:active { transform: translate(3px, 3px); box-shadow: none; }
 .modal-box .opt.primary { background: var(--green); }
+.modal-box .opt.c-green { background: var(--green); }
+.modal-box .opt.c-orange { background: var(--orange); }
+.modal-box .opt.c-purple { background: var(--purple); }
+.modal-box .opt.c-blue { background: var(--blue); }
 .modal-box .opt.danger { background: var(--red); color: #fff; }
 .modal-box .opt.cancel { background: transparent; border-color: transparent; box-shadow: none; text-decoration: underline; text-underline-offset: 3px; }
 .modal-box label.field { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; margin-top: 4px; }

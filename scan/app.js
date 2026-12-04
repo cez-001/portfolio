@@ -109,7 +109,7 @@ function choose(title, options, subtitle) {
       box.appendChild(p);
     }
     for (const o of options.filter(Boolean)) {
-      addButton(box, o.label, o.danger ? 'danger' : o.primary ? 'primary' : '', () => { close(); o.action(); });
+      addButton(box, o.label, o.danger ? 'danger' : o.primary ? 'primary' : o.color ? `c-${o.color}` : '', () => { close(); o.action(); });
     }
     addButton(box, 'Cancelar', 'cancel', close);
   });
@@ -1731,10 +1731,10 @@ function organizeMenu(files) {
   const pdfs = files.filter(isPdf);
   const n = files.length;
   choose('O que queres fazer?', [
-    { label: n > 1 ? 'Juntar num só documento' : 'Juntar ao documento', action: () => mergeFiles(files) },
-    pdfs.length === 1 && { label: 'Dividir o PDF', action: () => openSplit(pdfs[0]) },
-    { label: n > 1 ? `Comprimir ${n} ficheiros` : 'Comprimir', action: () => compressFlow(files) },
-    pdfs.length === 1 && { label: 'Converter (ePub, Word, Imagem)', action: () => convertFlow(pdfs[0]) },
+    { label: n > 1 ? 'Juntar num só documento' : 'Juntar ao documento', color: 'green', action: () => mergeFiles(files) },
+    pdfs.length === 1 && { label: 'Dividir o PDF', color: 'orange', action: () => openSplit(pdfs[0]) },
+    { label: n > 1 ? `Comprimir ${n} ficheiros` : 'Comprimir', color: 'purple', action: () => compressFlow(files) },
+    pdfs.length === 1 && { label: 'Converter (ePub, Word, Imagem)', color: 'blue', action: () => convertFlow(pdfs[0]) },
   ], n > 1 ? `${n} ficheiros` : files[0].name);
 }
 

@@ -1,7 +1,7 @@
 // Offline support. App files are network-first (always the latest version when online,
 // cached copy when offline). Large libraries in vendor/ are cache-first.
 // Bump VERSION when files are added/removed or a vendor library changes.
-const VERSION = 'scan-v11';
+const VERSION = 'scan-v12';
 const ASSETS = [
   './',
   'index.html',
