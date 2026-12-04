@@ -5,6 +5,7 @@ import {
 import { buildPdf, MM } from './pdf.js';
 import { isPdf, openPdf, renderPdfPage, buildMergedPdf, splitPdf } from './pdftools.js';
 import { compressImageFile, compressPdfFile } from './compress.js';
+import { analyzePdf, buildEpub, buildDocx, pdfToImages, zipFiles } from './convert.js';
 import * as store from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -267,7 +268,7 @@ function fitTagline() {
 // kind: 'camera' | 'import' (scan photos) | 'merge' (PDFs and images, added as they are)
 function pick(kind, target) {
   pendingTarget = target;
-  ({ camera: $('#in-camera'), import: $('#in-import'), merge: $('#in-merge'), split: $('#in-split'), compress: $('#in-compress') })[kind].click();
+  ({ camera: $('#in-camera'), import: $('#in-import'), merge: $('#in-merge'), split: $('#in-split'), compress: $('#in-compress'), convert: $('#in-convert') })[kind].click();
 }
 
 async function onFiles(e) {
@@ -278,6 +279,7 @@ async function onFiles(e) {
   if (id === 'in-merge') await mergeFiles(files);
   else if (id === 'in-split') await openSplit(files[0]);
   else if (id === 'in-compress') compressFlow(files);
+  else if (id === 'in-convert') convertFlow(files[0]);
   else await addFiles(files, pendingTarget, id === 'in-camera');
 }
 
@@ -722,6 +724,78 @@ async function runCompress(files, opts) {
   busy(false);
   if (out.length) showResult(out, lines);
   else toast(lines[0] || 'Não foi possível comprimir.');
+}
+
+// ---------------- Converter (PDF → ePub / Word / imagens) ----------------
+
+function convertFlow(file) {
+  if (!isPdf(file)) return toast('Escolhe um ficheiro PDF.');
+  let saved = {};
+  try { saved = JSON.parse(localStorageGet('convertOpts') || '{}'); } catch (_) { /* ignore */ }
+  openModal((box, close) => {
+    const h = document.createElement('h3');
+    h.textContent = `Converter ${file.name}`;
+    box.appendChild(h);
+    const fmt = segField(box, 'Para', 'format', [['epub', 'ePub'], ['docx', 'Word'], ['img', 'Imagens']], saved.format || 'epub');
+    const imgBox = document.createElement('div');
+    box.appendChild(imgBox);
+    const imgFmt = segField(imgBox, 'Formato da imagem', 'imgFormat', [['jpg', 'JPEG'], ['png', 'PNG']], saved.imgFormat || 'jpg');
+    const note = document.createElement('p');
+    note.className = 'note';
+    box.appendChild(note);
+    const sync = () => {
+      const f = segValue(fmt);
+      imgBox.hidden = f !== 'img';
+      note.textContent = {
+        epub: 'Para ler num e-reader ou no Livros: o texto ajusta-se ao ecrã. Funciona melhor com PDFs de texto a uma coluna. Páginas digitalizadas entram como imagem.',
+        docx: 'Texto editável, com títulos e imagens. A paginação e o aspeto exato do PDF não se mantêm. Páginas digitalizadas entram como imagem.',
+        img: 'Uma imagem por página, com cerca de 200 dpi (A4).',
+      }[f];
+    };
+    fmt.addEventListener('change', sync);
+    sync();
+    addButton(box, 'Converter', 'primary', () => {
+      const opts = { format: segValue(fmt), imgFormat: segValue(imgFmt) };
+      localStorageSet('convertOpts', JSON.stringify(opts));
+      close();
+      runConvert(file, opts);
+    });
+    addButton(box, 'Cancelar', 'cancel', close);
+  });
+}
+
+async function runConvert(file, opts) {
+  busy('A abrir o PDF…');
+  await nextFrame();
+  try {
+    if (opts.format === 'img') {
+      let files = await pdfToImages(file, opts.imgFormat, busy);
+      // many pages on a computer: one ZIP instead of a pile of downloads
+      if (files.length > 4 && !isTouch) {
+        busy('A juntar num ZIP…');
+        files = [await zipFiles(files, `${file.name.replace(/\.pdf$/i, '')}-imagens.zip`)];
+      }
+      busy(false);
+      return showResult(files);
+    }
+    const an = await analyzePdf(file, busy);
+    const out = opts.format === 'epub' ? await buildEpub(an, busy) : await buildDocx(an, busy);
+    busy(false);
+    const lines = [];
+    const paras = an.blocks.filter((b) => b.t === 'p').length;
+    const heads = an.blocks.filter((b) => b.t === 'h').length;
+    if (an.scanned === an.pages) {
+      lines.push('Este PDF é digitalizado (só imagens, sem texto): as páginas entram como imagens, por isso o texto não é editável nem se ajusta ao ecrã.');
+    } else {
+      lines.push(`${an.pages} página${an.pages > 1 ? 's' : ''} · ${heads} título${heads === 1 ? '' : 's'} · ${paras} parágrafo${paras === 1 ? '' : 's'}${an.images ? ` · ${an.images} imagem${an.images === 1 ? '' : 'ns'}` : ''}`);
+      if (an.scanned) lines.push(`${an.scanned} página${an.scanned > 1 ? 's' : ''} sem texto (digitalizada${an.scanned > 1 ? 's' : ''}) entra${an.scanned > 1 ? 'm' : ''} como imagem.`);
+    }
+    showResult([out], lines);
+  } catch (err) {
+    console.error(err);
+    busy(false);
+    toast(`Erro ao converter: ${errMsg(err)}`);
+  }
 }
 
 // ---------------- editor ----------------
@@ -1582,6 +1656,7 @@ async function init() {
   $('#split-back').onclick = goHome;
   $('#tile-split').onclick = () => pick('split');
   $('#tile-compress').onclick = () => pick('compress');
+  $('#tile-convert').onclick = () => pick('convert');
   $('#split-other').onclick = () => pick('split');
   $('#split-go').onclick = runSplit;
   $('#split-each').onclick = () => setCuts((i) => true);
@@ -1606,6 +1681,7 @@ async function init() {
   $('#in-merge').onchange = onFiles;
   $('#in-split').onchange = onFiles;
   $('#in-compress').onchange = onFiles;
+  $('#in-convert').onchange = onFiles;
 
   // drag & drop on desktop: PDFs are merged, images are scanned
   window.addEventListener('dragover', (e) => e.preventDefault());

@@ -1,7 +1,7 @@
 // Offline support. App files are network-first (always the latest version when online,
 // cached copy when offline). Large libraries in vendor/ are cache-first.
 // Bump VERSION when files are added/removed or a vendor library changes.
-const VERSION = 'scan-v7';
+const VERSION = 'scan-v8';
 const ASSETS = [
   './',
   'index.html',
@@ -11,6 +11,8 @@ const ASSETS = [
   'pdf.js',
   'pdftools.js',
   'compress.js',
+  'convert.js',
+  'zip.js',
   'store.js',
   'manifest.webmanifest',
   'vendor/opencv.js',

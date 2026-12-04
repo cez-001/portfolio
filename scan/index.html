@@ -65,7 +65,7 @@
         <span class="tile-icon">
           <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 13a3 3 0 0 1 3-3h10l4 5h18a3 3 0 0 1 3 3v19a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z" fill="#C3A6FF" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/><path d="M5 21h38" stroke="currentColor" stroke-width="3.5"/></svg>
         </span>
-        <span class="tile-text"><b>Organizar</b><small>Juntar, dividir ou comprimir PDFs</small></span>
+        <span class="tile-text"><b>Organizar</b><small>Juntar, dividir, comprimir ou converter</small></span>
         <span class="group-chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       </button>
       <div class="group-tiles" id="grp-org-tiles">
@@ -86,6 +86,12 @@
           <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="11" y="5" width="26" height="38" rx="2" fill="#fff" stroke="currentColor" stroke-width="3.5"/><path d="M24 9v8M19 13l5 5 5-5M24 39v-8M19 35l5-5 5 5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 24h14" stroke="#FF8FB1" stroke-width="3.5" stroke-linecap="round"/></svg>
         </span>
         <span class="tile-text"><b>Comprimir</b><small>Reduz o tamanho</small></span>
+      </button>
+      <button id="tile-convert" class="tile c-blue">
+        <span class="tile-icon">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="9" width="17" height="23" rx="2" fill="#fff" stroke="currentColor" stroke-width="3.2"/><rect x="26" y="16" width="17" height="23" rx="2" fill="#B8F35D" stroke="currentColor" stroke-width="3.2"/><path d="M13 37c0 4 3 6 7 6h4M21 39.5l3 3.5-3 3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M35 11c0-4-3-6-7-6h-4M27 2.5l-3 3 3 3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="tile-text"><b>Converter</b><small>PDF para ePub, Word ou imagem</small></span>
       </button>
       </div>
     </section>
@@ -207,6 +213,7 @@
 <input id="in-merge" type="file" accept="application/pdf,image/*" multiple hidden>
 <input id="in-split" type="file" accept="application/pdf" hidden>
 <input id="in-compress" type="file" accept="application/pdf,image/*" multiple hidden>
+<input id="in-convert" type="file" accept="application/pdf" hidden>
 
 <!-- ================= DIVIDIR ================= -->
 <div id="split-view" class="view" hidden>
