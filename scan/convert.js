@@ -7,12 +7,10 @@
 
 import { loadPdfJs, openPdf, renderPdfPage } from './pdftools.js';
 import { makeZip } from './zip.js';
-import { startOcr } from './ocr.js';
 
 const IMG_MAX = 1600;        // longest side of pictures inside ePub/Word
 const PAGE_IMG_MAX = 1800;   // longest side of whole-page images (scans)
 const MIN_PAGE_CHARS = 25;   // fewer characters than this = treat page as an image
-const OCR_MAX = 2480;        // longest side for text recognition (~210 dpi on A4)
 
 const esc = (s) => String(s)
   .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
@@ -39,37 +37,6 @@ const percentile = (arr, p) => {
 };
 
 // ---------------- reading the PDF ----------------
-
-function shrink(canvas, max) {
-  const s = max / Math.max(canvas.width, canvas.height);
-  if (s >= 1) return canvas;
-  const c = document.createElement('canvas');
-  c.width = Math.round(canvas.width * s);
-  c.height = Math.round(canvas.height * s);
-  c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
-  canvas.width = canvas.height = 0;
-  return c;
-}
-
-// OCR lines (pixels, y down) → the same line records as PDF text (points, y up).
-// A line box is taller than the type (ascenders + descenders): ×0.8 approximates the size.
-function ocrToLines(raw, canvas, pg) {
-  const s = pg.ptW / canvas.width;
-  const lines = raw
-    .filter((l) => l.conf >= 45 && /[A-Za-zÀ-ÿ0-9]{2}/.test(l.text))
-    .map((l) => {
-      const size = (l.y1 - l.y0) * s * 0.8;
-      const y = pg.bottom + (canvas.height - l.y1) * s + size * 0.2;
-      // list bullets are often read as *, +, » or e
-      const text = l.text.replace(/^[*+»«·•°eo]\s+(?=\S)/, (m) => (/^[eo]\s/.test(m) && !/^[eo]\s+[A-ZÀ-Ý]/.test(l.text) ? m : '• '));
-      return { y, top: y + size, size, x0: l.x0 * s, x1: l.x1 * s, text };
-    })
-    .sort((a, b) => b.y - a.y);
-  // box heights wobble from line to line: lines close to the usual size are body text
-  const med = median(lines.map((l) => l.size));
-  for (const l of lines) if (Math.abs(l.size - med) < med * 0.15) { l.size = med; l.top = l.y + med; }
-  return lines;
-}
 
 // [a b c d e f] matrices, canvas order
 const mul = (m, n) => [
@@ -188,7 +155,7 @@ function textLines(items) {
  * Reads the PDF and rebuilds it as blocks:
  *   { t: 'h', lvl: 1..3, text } | { t: 'p', text } | { t: 'img', data, w, h, page: bool }
  */
-export async function analyzePdf(file, progress = () => {}, { ocr = true } = {}) {
+export async function analyzePdf(file, progress = () => {}) {
   const pdfjs = await loadPdfJs();
   const doc = await openPdf(file);
   try {
@@ -198,7 +165,6 @@ export async function analyzePdf(file, progress = () => {}, { ocr = true } = {})
 
     // 1. per page: lines, pictures, page size
     const pages = [];
-    let ocrEngine = null, ocrFailed = null;
     for (let i = 0; i < n; i++) {
       progress(`A ler página ${i + 1} de ${n}…`);
       const page = await doc.getPage(i + 1);
@@ -210,29 +176,14 @@ export async function analyzePdf(file, progress = () => {}, { ocr = true } = {})
       const pg = { i, lines, chars, images: [], bottom: Math.min(y0, y1), height: Math.abs(y1 - y0), ptW: vp.width, ptH: vp.height };
       if (chars < MIN_PAGE_CHARS) {
         pg.scan = true;
-        const { canvas } = await renderPdfPage(doc, i, ocr ? OCR_MAX : PAGE_IMG_MAX);
-        if (ocr && !ocrFailed) {
-          try {
-            if (!ocrEngine) ocrEngine = await startOcr(progress);
-            progress(`A reconhecer texto (OCR) · página ${i + 1} de ${n}…`);
-            const ocrLines = ocrToLines(await ocrEngine.recognize(canvas), canvas, pg);
-            const ocrChars = ocrLines.reduce((s, l) => s + l.text.replace(/\s/g, '').length, 0);
-            if (ocrChars >= MIN_PAGE_CHARS) {
-              pg.scan = false; pg.ocr = true; pg.lines = ocrLines; pg.chars = ocrChars;
-            }
-          } catch (e) {
-            console.warn('OCR', e);
-            ocrFailed = e;
-          }
-        }
-        if (pg.scan) pg.pageImage = shrink(canvas, PAGE_IMG_MAX);
+        const { canvas } = await renderPdfPage(doc, i, PAGE_IMG_MAX);
+        pg.pageImage = canvas;
       } else {
         try { pg.images = await pageImages(pdfjs, page); } catch (e) { console.warn('imagens', e); }
       }
       page.cleanup();
       pages.push(pg);
     }
-    if (ocrEngine) ocrEngine.done();
 
     // 2. statistics over the whole text
     const textPages = pages.filter((p) => !p.scan);
@@ -244,7 +195,7 @@ export async function analyzePdf(file, progress = () => {}, { ocr = true } = {})
     const body = [...sizeChars.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 10;
     const headMin = body * 1.18;
     const headSizes = [...sizeChars.keys()].filter((s) => s >= headMin).sort((a, b) => b - a);
-    // heading sizes within ~12% of each other are the same level (OCR sizes wobble)
+    // heading sizes within ~12% of each other are the same level
     const levels = [];
     for (const s of headSizes) if (!levels.length || s < levels[levels.length - 1] * 0.88) levels.push(s);
     const levelOf = (size) => {
@@ -341,13 +292,12 @@ export async function analyzePdf(file, progress = () => {}, { ocr = true } = {})
     flush();
 
     const scanned = pages.filter((p) => p.scan).length;
-    const ocrPages = pages.filter((p) => p.ocr).length;
     const title = (meta.Title && String(meta.Title).trim()) || baseName(file.name);
     // cover: the first page as an image
     const { canvas: cover } = await renderPdfPage(doc, 0, 1200);
     return {
       name: baseName(file.name), title, author: meta.Author ? String(meta.Author).trim() : '',
-      blocks, pages: n, scanned, ocrPages, ocrFailed: !!ocrFailed, images: imgN, cover,
+      blocks, pages: n, scanned, images: imgN, cover,
     };
   } finally {
     doc.destroy();

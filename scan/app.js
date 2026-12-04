@@ -741,26 +741,22 @@ function convertFlow(file) {
     const imgBox = document.createElement('div');
     box.appendChild(imgBox);
     const imgFmt = segField(imgBox, 'Formato da imagem', 'imgFormat', [['jpg', 'JPEG'], ['png', 'PNG']], saved.imgFormat || 'jpg');
-    const ocrBox = document.createElement('div');
-    box.appendChild(ocrBox);
-    const ocr = segField(ocrBox, 'Páginas digitalizadas', 'ocr', [['on', 'Reconhecer texto'], ['off', 'Manter como imagem']], saved.ocr || 'on');
     const note = document.createElement('p');
     note.className = 'note';
     box.appendChild(note);
     const sync = () => {
       const f = segValue(fmt);
       imgBox.hidden = f !== 'img';
-      ocrBox.hidden = f === 'img';
       note.textContent = {
-        epub: 'Para ler num e-reader ou no Livros: o texto ajusta-se ao ecrã. Funciona melhor com PDFs a uma coluna. Nas páginas digitalizadas o texto é reconhecido (OCR) no dispositivo; na primeira vez descarrega ~9 MB.',
-        docx: 'Texto editável, com títulos e imagens. A paginação e o aspeto exato do PDF não se mantêm. Nas páginas digitalizadas o texto é reconhecido (OCR) no dispositivo; na primeira vez descarrega ~9 MB.',
+        epub: 'Para ler num e-reader ou no Livros: o texto ajusta-se ao ecrã. Funciona melhor com PDFs de texto a uma coluna. Páginas digitalizadas entram como imagem.',
+        docx: 'Texto editável, com títulos e imagens. A paginação e o aspeto exato do PDF não se mantêm. Páginas digitalizadas entram como imagem.',
         img: 'Uma imagem por página, com cerca de 200 dpi (A4).',
       }[f];
     };
     fmt.addEventListener('change', sync);
     sync();
     addButton(box, 'Converter', 'primary', () => {
-      const opts = { format: segValue(fmt), imgFormat: segValue(imgFmt), ocr: segValue(ocr) };
+      const opts = { format: segValue(fmt), imgFormat: segValue(imgFmt) };
       localStorageSet('convertOpts', JSON.stringify(opts));
       close();
       runConvert(file, opts);
@@ -783,20 +779,17 @@ async function runConvert(file, opts) {
       busy(false);
       return showResult(files);
     }
-    const an = await analyzePdf(file, busy, { ocr: opts.ocr !== 'off' });
+    const an = await analyzePdf(file, busy);
     const out = opts.format === 'epub' ? await buildEpub(an, busy) : await buildDocx(an, busy);
     busy(false);
     const lines = [];
     const paras = an.blocks.filter((b) => b.t === 'p').length;
     const heads = an.blocks.filter((b) => b.t === 'h').length;
     if (an.scanned === an.pages) {
-      lines.push(an.ocrFailed
-        ? 'Não foi possível carregar o reconhecimento de texto (é preciso internet na primeira vez). As páginas entram como imagens.'
-        : 'Este PDF é digitalizado e não foi reconhecido texto: as páginas entram como imagens.');
+      lines.push('Este PDF é digitalizado (só imagens, sem texto): as páginas entram como imagens, por isso o texto não é editável nem se ajusta ao ecrã.');
     } else {
       lines.push(`${an.pages} página${an.pages > 1 ? 's' : ''} · ${heads} título${heads === 1 ? '' : 's'} · ${paras} parágrafo${paras === 1 ? '' : 's'}${an.images ? ` · ${an.images} imagem${an.images === 1 ? '' : 'ns'}` : ''}`);
-      if (an.ocrPages) lines.push(`${an.ocrPages === an.pages ? 'Todo o texto' : `Texto de ${an.ocrPages} página${an.ocrPages > 1 ? 's' : ''}`} reconhecido por OCR: revê, pode ter alguns erros.`);
-      if (an.scanned) lines.push(`${an.scanned} página${an.scanned > 1 ? 's' : ''} sem texto reconhecível entra${an.scanned > 1 ? 'm' : ''} como imagem.`);
+      if (an.scanned) lines.push(`${an.scanned} página${an.scanned > 1 ? 's' : ''} sem texto (digitalizada${an.scanned > 1 ? 's' : ''}) entra${an.scanned > 1 ? 'm' : ''} como imagem.`);
     }
     showResult([out], lines);
   } catch (err) {
