@@ -1664,6 +1664,111 @@ function setupInstall() {
   });
 }
 
+// ---------------- drag & drop of files (desktop) ----------------
+// Each place on the screen takes files in its own way: the Digitalizar block scans them,
+// the Organizar block asks what to do (or, when open, each tile does its own thing),
+// and in the ID screen the front / back slots take an image each.
+
+const usable = (files) => [...files].filter((f) => f.type.startsWith('image/') || isPdf(f));
+
+// The element under the pointer that would take the drop, and what it does with the files.
+function dropTarget(el) {
+  if (!$('#editor').hidden || !$('#modal').hidden || !$('#busy')?.hidden) return null;
+  const hasDoc = document.body.classList.contains('has-doc');
+  if (state.mode === 'cc') {
+    const side = el.closest('[data-side]')?.dataset.side;
+    if (side) {
+      return { el: $(`#slot-${side}`), run: (files) => {
+        const imgs = files.filter((f) => !isPdf(f));
+        if (!imgs.length) return toast('Arrasta uma imagem do cartão.');
+        addFiles(imgs.slice(0, 1), side, false);
+      } };
+    }
+    return { el: null, run: (files) => {
+      const imgs = files.filter((f) => !isPdf(f));
+      if (!imgs.length) return toast('Arrasta uma imagem do cartão.');
+      addFiles(imgs, imgs.length >= 2 || !state.front ? 'front' : !state.back ? 'back' : 'front', false);
+    } };
+  }
+  if (state.mode !== 'doc') return null;
+  const tile = el.closest('.groups .tile');
+  const group = el.closest('.group');
+  // Organizar, open (or the tile strip once there are pages): each tile does its own thing
+  if (tile && (hasDoc || tile.closest('#grp-org.open'))) {
+    const act = TILE_DROP[tile.id];
+    if (act) return { el: tile, run: act };
+  }
+  if (group && !hasDoc) {
+    if (group.id === 'grp-scan') return { el: group, run: (files) => addFiles(files, 'doc', false) };
+    if (group.id === 'grp-org') return { el: group, run: organizeMenu };
+  }
+  // anywhere else on the home screen: add to the document
+  return { el: null, run: (files) => addFiles(files, 'doc', false) };
+}
+
+const onePdf = (files, fn) => {
+  const pdf = files.find(isPdf);
+  if (!pdf) return toast('Arrasta um ficheiro PDF.');
+  fn(pdf);
+};
+
+const TILE_DROP = {
+  'tile-scan': (files) => addFiles(files, 'doc', false),
+  'tile-import': (files) => addFiles(files, 'doc', false),
+  'tile-cc': (files) => {
+    showView('cc');
+    const imgs = files.filter((f) => !isPdf(f));
+    if (imgs.length) addFiles(imgs, !state.front || imgs.length >= 2 ? 'front' : 'back', false);
+  },
+  'tile-merge': (files) => mergeFiles(files),
+  'tile-split': (files) => onePdf(files, openSplit),
+  'tile-compress': (files) => compressFlow(files),
+  'tile-convert': (files) => onePdf(files, convertFlow),
+};
+
+// Dropped on the closed Organizar block: ask what to do with the files.
+function organizeMenu(files) {
+  const pdfs = files.filter(isPdf);
+  const n = files.length;
+  choose('O que queres fazer?', [
+    { label: n > 1 ? 'Juntar num só documento' : 'Juntar ao documento', action: () => mergeFiles(files) },
+    pdfs.length === 1 && { label: 'Dividir o PDF', action: () => openSplit(pdfs[0]) },
+    { label: n > 1 ? `Comprimir ${n} ficheiros` : 'Comprimir', action: () => compressFlow(files) },
+    pdfs.length === 1 && { label: 'Converter (ePub, Word, Imagem)', action: () => convertFlow(pdfs[0]) },
+  ], n > 1 ? `${n} ficheiros` : files[0].name);
+}
+
+function setupDrop() {
+  let lit = null;
+  const light = (el) => {
+    if (el === lit) return;
+    lit?.classList.remove('drop-on');
+    lit = el;
+    lit?.classList.add('drop-on');
+  };
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  window.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    if (!hasFiles(e)) return;
+    const t = dropTarget(e.target);
+    e.dataTransfer.dropEffect = t ? 'copy' : 'none';
+    document.body.classList.toggle('dragging-files', !!t);
+    light(t?.el || null);
+  });
+  const end = () => { light(null); document.body.classList.remove('dragging-files'); };
+  window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) end(); });
+  window.addEventListener('dragend', end);
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    end();
+    const t = dropTarget(e.target);
+    if (!t) return;
+    const files = usable(e.dataTransfer?.files || []);
+    if (!files.length) return toast('Só PDFs e imagens.');
+    t.run(files);
+  });
+}
+
 // ---------------- init ----------------
 
 async function init() {
@@ -1717,16 +1822,7 @@ async function init() {
   $('#in-compress').onchange = onFiles;
   $('#in-convert').onchange = onFiles;
 
-  // drag & drop on desktop: PDFs are merged, images are scanned
-  window.addEventListener('dragover', (e) => e.preventDefault());
-  window.addEventListener('drop', (e) => {
-    e.preventDefault();
-    const files = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith('image/') || isPdf(f));
-    if (!files.length) return;
-    if (state.mode === 'doc') return addFiles(files, 'doc', false);
-    const imgs = files.filter((f) => !isPdf(f));
-    if (imgs.length) addFiles(imgs, !state.front ? 'front' : !state.back ? 'back' : 'front', false);
-  });
+  setupDrop();
 
   window.addEventListener('resize', () => { fitTagline(); fitTileText(); });
   if (document.fonts) document.fonts.ready.then(() => { fitTagline(); fitTileText(); });

@@ -711,3 +711,11 @@ body:not(.has-doc) .group.open .group-tiles {
 @media (min-width: 760px) and (max-width: 1099px) {
   body:not(.has-doc) .group.open { flex-grow: 3; }
 }
+
+/* ---------- arrastar ficheiros ---------- */
+.drop-on { outline: 3px dashed var(--ink); outline-offset: -12px; }
+.group.drop-on { background: color-mix(in srgb, var(--gc) 40%, #fff); transition: background-color .25s ease; }
+.groups .tile.drop-on, .card-slot.drop-on {
+  transform: translate(-3px, -3px); box-shadow: 9px 9px 0 var(--ink);
+  outline-offset: -8px; transition: transform .15s ease, box-shadow .15s ease;
+}
